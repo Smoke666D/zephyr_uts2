@@ -34,6 +34,7 @@ CONFIG_SEGGER_RTT_BUFFER_SIZE_DOWN=256
 # ==============================================================================
 # Активируем новый стек USB и автозапуск серийного порта
 
+CONFIG_CAN=y
 # Новый USB Device стек
 #CONFIG_USB_DEVICE_STACK_NEXT=y
 #CONFIG_USBD_CDC_ACM_CLASS=y
