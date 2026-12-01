@@ -5,3 +5,4 @@
 #include "output.h"
 #include "sense.h"
 #include "input.h"
+#include "can.h"

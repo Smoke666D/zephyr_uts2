@@ -89,8 +89,17 @@ static const scpi_command_t scpi_commands[] =
     { .pattern = "SENSe:ACCeleration[:DATA]?",  .callback = cmd_sense_accel_q,      },
     { .pattern = "INPut:DIN[:STATe]?",          .callback = cmd_input_din_state_q,  },
     { .pattern = "INPut:DIN:FILTer",            .callback = cmd_input_din_filter,   },
-    { .pattern = "INPut:DIN:PULLup",     .callback = cmd_input_din_pullup,          }, 
-    { .pattern = "INPut:DIN:PULLup?",    .callback = cmd_input_din_pullup_q,        }, 
+    { .pattern = "INPut:DIN:PULLup",             .callback = cmd_input_din_pullup,  }, 
+    { .pattern = "INPut:DIN:PULLup?",           .callback = cmd_input_din_pullup_q, }, 
+      //  { .pattern = "CAN:BAUDrate",             .callback = cmd_can_baud,              },
+  //  { .pattern = "CAN:BAUDrate?",            .callback = cmd_can_baud_q,            },
+   // { .pattern = "CAN:MODE",                 .callback = cmd_can_mode,              },
+    { .pattern = "CAN[:STATe]",              .callback = cmd_can_state,             },
+    { .pattern = "CAN:TRANsmit",             .callback = cmd_can_transmit,          },
+    { .pattern = "CAN:RECEive?",             .callback = cmd_can_receive_q          },
+    { .pattern = "CAN:COUNt?",               .callback = cmd_can_count_q,           },
+    { .pattern = "CAN:CLEar",                .callback = cmd_can_clear,             },
+  //  { .pattern = "CAN:STATus?",              .callback = cmd_can_status_q,          },
     SCPI_CMD_LIST_END
 };
 

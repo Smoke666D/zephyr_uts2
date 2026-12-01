@@ -271,32 +271,32 @@ static void _can_rx_handler(struct k_work *_work)
     system_can_message_t msg;
 
     // Проверяем RX-очередь CAN 1
-    while (k_msgq_get(&can1_rx_msgq, &frame, K_NO_WAIT) == 0) 
+if (k_msgq_get(&can1_rx_msgq, &frame, K_NO_WAIT) == 0) 
     {
         msg.id = frame.id;
         msg.flags = frame.flags;
         msg.dlc = frame.dlc;
-        memcpy(msg.data, frame.data, sizeof(msg.data));        
+        memcpy(msg.data, frame.data, sizeof(frame.data));        
         zbus_chan_pub(&can1_rx_chan, &msg, K_NO_WAIT);
     }
 
     // Проверяем RX-очередь CAN 2
-    while (k_msgq_get(&can2_rx_msgq, &frame, K_NO_WAIT) == 0) 
+    if (k_msgq_get(&can2_rx_msgq, &frame, K_NO_WAIT) == 0) 
     {
         msg.id = frame.id;
         msg.flags = frame.flags;
         msg.dlc = frame.dlc;
-        memcpy(msg.data, frame.data, sizeof(msg.data));        
+        memcpy(msg.data, frame.data, sizeof(frame.data));        
         zbus_chan_pub(&can2_rx_chan, &msg, K_NO_WAIT);
     }
 
     // Проверяем RX-очередь CAN 3
-    while (k_msgq_get(&can3_rx_msgq, &frame, K_NO_WAIT) == 0) 
+    if (k_msgq_get(&can3_rx_msgq, &frame, K_NO_WAIT) == 0) 
     {
         msg.id = frame.id;
         msg.flags = frame.flags;
         msg.dlc = frame.dlc;
-        memcpy(msg.data, frame.data, sizeof(msg.data));        
+        memcpy(msg.data, frame.data, sizeof(frame.data));        
         zbus_chan_pub(&can3_rx_chan, &msg, K_NO_WAIT);
     }
 }
