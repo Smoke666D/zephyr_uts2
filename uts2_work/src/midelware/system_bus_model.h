@@ -8,7 +8,7 @@ extern "C" {
 #include <zephyr/zbus/zbus.h>
 #include <zephyr/drivers/uart.h>
 #include "system_define.h"
-
+#include <zephyr/drivers/can.h>
 
 
 
@@ -76,12 +76,16 @@ typedef enum
 } SYSTEM_BUS_DATA_TYPE;
 
 
+#define SYS_CAN_MAX_DLEN 64
+
+//#define SYS_CAN_MAX_DLEN 8
+
 
 typedef struct {
     uint32_t id;          // CAN Identifier (Standard / Extended)
     uint8_t  dlc;         // Data Length Code / или реальная длина в байтах (0-64)
     uint8_t  flags;       // Флаговая маска (CAN_FD_FRAME, CAN_IDE и т.д.)
-    uint8_t  data[64];    // Полезная нагрузка CAN-FD
+    uint8_t  data[SYS_CAN_MAX_DLEN];    // Полезная нагрузка CAN
 } system_can_message_t;
 
 

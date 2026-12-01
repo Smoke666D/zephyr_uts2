@@ -15,7 +15,7 @@
 
 #define CAN_CH_COUNT 3
 
-#define CAN_RX_MSGQ_DEPTH 32 // Буфер на 32 входящих кадра CAN FD
+#define CAN_RX_MSGQ_DEPTH 15 // Буфер на 32 входящих кадра CAN FD
 
 /* Устройства CAN FD из Devicetree (например, FDCAN1, FDCAN2, FDCAN3 на STM32H7) */
 
@@ -412,9 +412,9 @@ ZBUS_LISTENER_DEFINE(can3_rx_listener, _can3_rx_listener_cb);
 static int _spci_fd_can_init(void)
 {
 
-    //bus_listener_attach(&can1_rx_listener,CAN1_RX);
-    //bus_listener_attach(&can2_rx_listener,CAN2_RX);
-    //bus_listener_attach(&can3_rx_listener,CAN3_RX);
+    bus_listener_attach(&can1_rx_listener,CAN1_RX);
+    bus_listener_attach(&can2_rx_listener,CAN2_RX);
+    bus_listener_attach(&can3_rx_listener,CAN3_RX);
 
     return 0;
 }

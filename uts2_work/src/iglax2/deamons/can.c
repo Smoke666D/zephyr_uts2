@@ -43,12 +43,12 @@ typedef enum
 } CAN_SYSTEM_BUS_ID;
 
 /* Очереди сообщений для каждого канала */
-K_MSGQ_DEFINE(can1_tx_msgq, sizeof(system_can_message_t), 10, 4);
-K_MSGQ_DEFINE(can2_tx_msgq, sizeof(system_can_message_t), 10, 4);
-K_MSGQ_DEFINE(can3_tx_msgq, sizeof(system_can_message_t), 10, 4);
-K_MSGQ_DEFINE(can1_rx_msgq, sizeof(system_can_message_t), 10, 4);
-K_MSGQ_DEFINE(can2_rx_msgq, sizeof(system_can_message_t), 10, 4);
-K_MSGQ_DEFINE(can3_rx_msgq, sizeof(system_can_message_t), 10, 4);
+K_MSGQ_DEFINE(can1_tx_msgq, sizeof(system_can_message_t), 15, 4);
+K_MSGQ_DEFINE(can2_tx_msgq, sizeof(system_can_message_t), 15, 4);
+K_MSGQ_DEFINE(can3_tx_msgq, sizeof(system_can_message_t), 15, 4);
+K_MSGQ_DEFINE(can1_rx_msgq, sizeof(struct can_frame), 15, 4);
+K_MSGQ_DEFINE(can2_rx_msgq, sizeof(struct can_frame), 15, 4);
+K_MSGQ_DEFINE(can3_rx_msgq, sizeof(struct can_frame), 15, 4);
 
 /* 1. СНАЧАЛА ОБЪЯВЛЯЕМ СТРУКТУРУ КОНТЕКСТА */
 struct can_tx_context {
@@ -66,6 +66,9 @@ static struct can_tx_context can_contexts[] = {
 };
 
 static struct k_work can_rx_task; 
+static struct k_work can1_rx_task; 
+static struct k_work can2_rx_task; 
+static struct k_work can3_rx_task; 
 static struct k_poll_event can_tx_poll_events[3];
 static struct k_work_poll can_task; 
 
@@ -215,7 +218,7 @@ static void _can_tx_handler(struct k_work *_work)
         }
         can_tx_poll_events[0].state = K_POLL_STATE_NOT_READY;
     } 
-    else if (can_tx_poll_events[1].state != K_POLL_STATE_NOT_READY)
+    if (can_tx_poll_events[1].state != K_POLL_STATE_NOT_READY)
     {
         if (k_msgq_get(&can2_tx_msgq, &msg, K_NO_WAIT) == 0) 
         {
@@ -236,7 +239,7 @@ static void _can_tx_handler(struct k_work *_work)
         }
         can_tx_poll_events[1].state = K_POLL_STATE_NOT_READY;
     } 
-    else if (can_tx_poll_events[2].state != K_POLL_STATE_NOT_READY)
+    if (can_tx_poll_events[2].state != K_POLL_STATE_NOT_READY)
     {
         if (k_msgq_get(&can3_tx_msgq, &msg, K_NO_WAIT) == 0) 
         {
@@ -258,7 +261,7 @@ static void _can_tx_handler(struct k_work *_work)
         can_tx_poll_events[2].state = K_POLL_STATE_NOT_READY;
     }
 
-  app_worker_poll_submit(&can_task, can_tx_poll_events,ARRAY_SIZE(can_tx_poll_events), CAN_K_WORK);
+    app_worker_poll_submit(&can_task, can_tx_poll_events,ARRAY_SIZE(can_tx_poll_events), CAN_K_WORK);
     
 }
 
@@ -271,35 +274,86 @@ static void _can_rx_handler(struct k_work *_work)
     system_can_message_t msg;
 
     // Проверяем RX-очередь CAN 1
-if (k_msgq_get(&can1_rx_msgq, &frame, K_NO_WAIT) == 0) 
+    while (k_msgq_get(&can1_rx_msgq, &frame, K_NO_WAIT) == 0) 
     {
         msg.id = frame.id;
         msg.flags = frame.flags;
         msg.dlc = frame.dlc;
         memcpy(msg.data, frame.data, sizeof(frame.data));        
-        zbus_chan_pub(&can1_rx_chan, &msg, K_NO_WAIT);
+        zbus_chan_pub(&can1_rx_chan, &msg, K_MSEC(10));
     }
 
     // Проверяем RX-очередь CAN 2
-    if (k_msgq_get(&can2_rx_msgq, &frame, K_NO_WAIT) == 0) 
+    while (k_msgq_get(&can2_rx_msgq, &frame, K_NO_WAIT) == 0) 
     {
         msg.id = frame.id;
         msg.flags = frame.flags;
         msg.dlc = frame.dlc;
         memcpy(msg.data, frame.data, sizeof(frame.data));        
-        zbus_chan_pub(&can2_rx_chan, &msg, K_NO_WAIT);
+        zbus_chan_pub(&can2_rx_chan, &msg, K_MSEC(10));
     }
 
     // Проверяем RX-очередь CAN 3
-    if (k_msgq_get(&can3_rx_msgq, &frame, K_NO_WAIT) == 0) 
+    while (k_msgq_get(&can3_rx_msgq, &frame, K_NO_WAIT) == 0) 
     {
         msg.id = frame.id;
         msg.flags = frame.flags;
         msg.dlc = frame.dlc;
         memcpy(msg.data, frame.data, sizeof(frame.data));        
-        zbus_chan_pub(&can3_rx_chan, &msg, K_NO_WAIT);
+        zbus_chan_pub(&can3_rx_chan, &msg, K_MSEC(10));
     }
 }
+
+
+static void _can1_rx_handler(struct k_work *_work)
+{
+    struct can_frame frame;
+    system_can_message_t msg;
+
+    // Проверяем RX-очередь CAN 1
+    while (k_msgq_get(&can1_rx_msgq, &frame, K_NO_WAIT) == 0) 
+    {
+        msg.id = frame.id;
+        msg.flags = frame.flags;
+        msg.dlc = frame.dlc;
+        memcpy(msg.data, frame.data, sizeof(frame.data));        
+        zbus_chan_pub(&can1_rx_chan, &msg, K_MSEC(10));
+    }   
+}
+
+static void _can2_rx_handler(struct k_work *_work)
+{
+    struct can_frame frame;
+    system_can_message_t msg;
+
+    // Проверяем RX-очередь CAN 1
+    while (k_msgq_get(&can2_rx_msgq, &frame, K_NO_WAIT) == 0) 
+    {
+        msg.id = frame.id;
+        msg.flags = frame.flags;
+        msg.dlc = frame.dlc;
+        memcpy(msg.data, frame.data, sizeof(frame.data));        
+        zbus_chan_pub(&can2_rx_chan, &msg, K_MSEC(10));
+    }   
+}
+
+static void _can3_rx_handler(struct k_work *_work)
+{
+    struct can_frame frame;
+    system_can_message_t msg;
+
+    // Проверяем RX-очередь CAN 1
+    while (k_msgq_get(&can3_rx_msgq, &frame, K_NO_WAIT) == 0) 
+    {
+        msg.id = frame.id;
+        msg.flags = frame.flags;
+        msg.dlc = frame.dlc;
+        memcpy(msg.data, frame.data, sizeof(frame.data));        
+        zbus_chan_pub(&can3_rx_chan, &msg, K_MSEC(10));
+    }   
+}
+
+
 
 static void can_rx_callback(const struct device *dev, struct can_frame *frame, void *user_data)
 {
@@ -312,18 +366,22 @@ static void can_rx_callback(const struct device *dev, struct can_frame *frame, v
     if (ctx == &can_contexts[0]) 
     {
         k_msgq_put(&can1_rx_msgq, frame, K_NO_WAIT);
+        app_worker_submit(&can1_rx_task, CAN_K_WORK);
     } 
     else if (ctx == &can_contexts[1]) 
     {
         k_msgq_put(&can2_rx_msgq, frame, K_NO_WAIT);
+        app_worker_submit(&can2_rx_task, CAN_K_WORK);
     } 
     else if (ctx == &can_contexts[2]) 
     {
         k_msgq_put(&can3_rx_msgq, frame, K_NO_WAIT);
+        app_worker_submit(&can3_rx_task, CAN_K_WORK);
+
     }
 
     // Передаем задачу на обработку приема в защищенный workqueue
-    app_worker_submit(&can_rx_task, CAN_K_WORK);
+    
 }
 
 
@@ -331,7 +389,9 @@ static void can_rx_callback(const struct device *dev, struct can_frame *frame, v
 static int dev_can_init(void)
 {
     int ret;
-
+    k_work_init(&can1_rx_task, _can1_rx_handler);
+    k_work_init(&can2_rx_task, _can2_rx_handler);
+    k_work_init(&can3_rx_task, _can3_rx_handler);
     for (int i = 0; i < NUM_CAN_CHANNELS; i++) 
     {
         const struct can_instance_config *cfg = &can_channels[i];
@@ -402,7 +462,8 @@ static int dev_can_init(void)
 
     k_work_poll_init(&can_task, _can_tx_handler);
     app_worker_poll_submit(&can_task, can_tx_poll_events,ARRAY_SIZE(can_tx_poll_events), CAN_K_WORK);
-    k_work_init(&can_rx_task, _can_rx_handler);
+
+
     return 0;
 }
 

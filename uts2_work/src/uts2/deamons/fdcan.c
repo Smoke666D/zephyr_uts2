@@ -43,12 +43,12 @@ typedef enum
 } CAN_SYSTEM_BUS_ID;
 
 /* Очереди сообщений для каждого канала */
-K_MSGQ_DEFINE(can1_tx_msgq, sizeof(system_can_message_t), 10, 4);
-K_MSGQ_DEFINE(can2_tx_msgq, sizeof(system_can_message_t), 10, 4);
-K_MSGQ_DEFINE(can3_tx_msgq, sizeof(system_can_message_t), 10, 4);
-K_MSGQ_DEFINE(can1_rx_msgq, sizeof(system_can_message_t), 10, 4);
-K_MSGQ_DEFINE(can2_rx_msgq, sizeof(system_can_message_t), 10, 4);
-K_MSGQ_DEFINE(can3_rx_msgq, sizeof(system_can_message_t), 10, 4);
+K_MSGQ_DEFINE(can1_tx_msgq, sizeof(system_can_message_t), 15, 4);
+K_MSGQ_DEFINE(can2_tx_msgq, sizeof(system_can_message_t), 15, 4);
+K_MSGQ_DEFINE(can3_tx_msgq, sizeof(system_can_message_t), 15, 4);
+K_MSGQ_DEFINE(can1_rx_msgq, sizeof(system_can_message_t), 15, 4);
+K_MSGQ_DEFINE(can2_rx_msgq, sizeof(system_can_message_t), 15, 4);
+K_MSGQ_DEFINE(can3_rx_msgq, sizeof(system_can_message_t), 15, 4);
 
 /* 1. СНАЧАЛА ОБЪЯВЛЯЕМ СТРУКТУРУ КОНТЕКСТА */
 struct can_tx_context {
@@ -215,7 +215,7 @@ static void _can_tx_handler(struct k_work *_work)
         }
         can_tx_poll_events[0].state = K_POLL_STATE_NOT_READY;
     } 
-    else if (can_tx_poll_events[1].state != K_POLL_STATE_NOT_READY)
+    if (can_tx_poll_events[1].state != K_POLL_STATE_NOT_READY)
     {
         if (k_msgq_get(&can2_tx_msgq, &msg, K_NO_WAIT) == 0) 
         {
@@ -236,7 +236,7 @@ static void _can_tx_handler(struct k_work *_work)
         }
         can_tx_poll_events[1].state = K_POLL_STATE_NOT_READY;
     } 
-    else if (can_tx_poll_events[2].state != K_POLL_STATE_NOT_READY)
+    if (can_tx_poll_events[2].state != K_POLL_STATE_NOT_READY)
     {
         if (k_msgq_get(&can3_tx_msgq, &msg, K_NO_WAIT) == 0) 
         {
@@ -258,7 +258,7 @@ static void _can_tx_handler(struct k_work *_work)
         can_tx_poll_events[2].state = K_POLL_STATE_NOT_READY;
     }
 
-  app_worker_poll_submit(&can_task, can_tx_poll_events,ARRAY_SIZE(can_tx_poll_events), CAN_K_WORK);
+    app_worker_poll_submit(&can_task, can_tx_poll_events,ARRAY_SIZE(can_tx_poll_events), CAN_K_WORK);
     
 }
 
@@ -331,6 +331,8 @@ static void can_rx_callback(const struct device *dev, struct can_frame *frame, v
 static int dev_can_init(void)
 {
     int ret;
+
+    k_work_init(&can_rx_task, _can_rx_handler);
 
     for (int i = 0; i < NUM_CAN_CHANNELS; i++) 
     {
@@ -413,7 +415,7 @@ static int dev_can_init(void)
 
     k_work_poll_init(&can_task, _can_tx_handler);
     app_worker_poll_submit(&can_task, can_tx_poll_events,ARRAY_SIZE(can_tx_poll_events), CAN_K_WORK);
-    k_work_init(&can_rx_task, _can_rx_handler);
+
     return 0;
 }
 
@@ -423,9 +425,7 @@ SYS_INIT(dev_can_init, CAN_DEAMON_INIT_LEVEL , CAN_DEAMON_INIT_PRIOR);
 SERVER_OUT_QUEUE_ONLY_CHANNEL_DEFINE(CAN1_TX, &can1_tx_msgq, CAN_MSG_DATA);
 SERVER_OUT_QUEUE_ONLY_CHANNEL_DEFINE(CAN2_TX, &can2_tx_msgq, CAN_MSG_DATA);
 SERVER_OUT_QUEUE_ONLY_CHANNEL_DEFINE(CAN3_TX, &can3_tx_msgq, CAN_MSG_DATA);
-//SERVER_IN_CHANNEL_DEFINE(CAN1_TX, &can1_tx_chan, 0, CAN_MSG_DATA);
-//SERVER_IN_CHANNEL_DEFINE(CAN2_TX, &can2_tx_chan, 0, CAN_MSG_DATA);
-//SERVER_IN_CHANNEL_DEFINE(CAN3_TX, &can3_tx_chan, 0, CAN_MSG_DATA);
+
 SERVER_IN_CHANNEL_DEFINE(CAN1_RX, &can1_rx_chan, 0, CAN_MSG_DATA);
 SERVER_IN_CHANNEL_DEFINE(CAN2_RX, &can2_rx_chan, 0, CAN_MSG_DATA);
 SERVER_IN_CHANNEL_DEFINE(CAN3_RX, &can3_rx_chan, 0, CAN_MSG_DATA);

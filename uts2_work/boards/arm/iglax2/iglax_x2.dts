@@ -101,13 +101,13 @@
 			gpios = <&gpioe 3 GPIO_ACTIVE_HIGH>;
 		};
 		can1_stb: can1_stb {
-			gpios = <&gpiod 4 GPIO_ACTIVE_LOW>;
+			gpios = <&gpiod 4 GPIO_ACTIVE_HIGH>;
 		};
 		can2_stb: can2_stb {
-			gpios = <&gpiod 0 GPIO_ACTIVE_LOW>;
+			gpios = <&gpiod 0 GPIO_ACTIVE_HIGH>;
 		};
 		can3_stb: can3_stb {
-			gpios = <&gpioe 11 GPIO_ACTIVE_LOW>;
+			gpios = <&gpioe 11 GPIO_ACTIVE_HIGH>;
 		};
 	};
 };
