@@ -14,7 +14,10 @@
 #define SERVER_INIT_PRIOR               90
 #define ACC_DEAMON_INIT_LEVEL           APPLICATION
 #define ACC_DEAMON_INIT_PRIOR           80
+#define CAN_DEAMON_INIT_LEVEL           APPLICATION 
+#define CAN_DEAMON_INIT_PRIOR           50 
 
+#define CAN_K_WORK                      REAL_TIME_WORKER
 #define DINPUT_K_WORK                   COMMON_WORKER  
 #define OUT_CTL_K_WORK                  COMMON_WORKER
 
@@ -83,6 +86,9 @@ typedef enum
     CAN1_RX,
     CAN2_RX,
     CAN3_RX,
+    CAN1_STATE,
+    CAN2_STATE,
+    CAN3_STATE,
     LIN1_TX,
     LIN1_RX,
     LIN2_TX,
