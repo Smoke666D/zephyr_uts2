@@ -9,7 +9,7 @@
 #define DIN_DEAMON_INIT_LEVEL           APPLICATION
 #define DIN_DEAMON_INIT_PRIOR           40
 #define SPCI_CAN_INIT_LEVEL             APPLICATION
-#define SPCI_CAN_INIT_PRIOR             51
+#define SPCI_CAN_INIT_PRIOR             80
 #define SERVER_INIT_LEVEL               POST_KERNEL
 #define SERVER_INIT_PRIOR               90
 #define ACC_DEAMON_INIT_LEVEL           APPLICATION
