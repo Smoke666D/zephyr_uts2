@@ -289,8 +289,8 @@ zephyr_udc0: &usbotg_fs {
 		qspi-max-frequency = <10000000>; /* 20 МГц для стабильного старта */
 		size = <134217728>;              /* 128 Мбит = 16 МБ */
 		jedec-id = [c2 20 18];
-		spi-bus-width = <1>;             /* Обычный 1-line SPI (не требует QE бита) */
-	
+		spi-bus-width = <4>;             /* Обычный 1-line SPI (не требует QE бита) */
+	     quad-enable-requirements = "S1B6";
 		partitions {
 			compatible = "fixed-partitions";
 			#address-cells = <1>;
