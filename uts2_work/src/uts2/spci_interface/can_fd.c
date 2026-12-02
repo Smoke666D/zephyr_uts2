@@ -204,7 +204,8 @@ scpi_result_t cmd_can_transmit(scpi_t *context)
     uint32_t can_id;
     const char *data_str;
     size_t str_len;
-    scpi_bool_t brs = TRUE; // По умолчанию BRS включен
+   
+    
     
 
     // 1. Канал (1..3)

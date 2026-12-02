@@ -46,23 +46,22 @@ typedef enum
 K_MSGQ_DEFINE(can1_tx_msgq, sizeof(system_can_message_t), 15, 4);
 K_MSGQ_DEFINE(can2_tx_msgq, sizeof(system_can_message_t), 15, 4);
 K_MSGQ_DEFINE(can3_tx_msgq, sizeof(system_can_message_t), 15, 4);
-K_MSGQ_DEFINE(can1_rx_msgq, sizeof(system_can_message_t), 15, 4);
-K_MSGQ_DEFINE(can2_rx_msgq, sizeof(system_can_message_t), 15, 4);
-K_MSGQ_DEFINE(can3_rx_msgq, sizeof(system_can_message_t), 15, 4);
+K_MSGQ_DEFINE(can1_rx_msgq, sizeof(struct can_frame), 15, 4);
+K_MSGQ_DEFINE(can2_rx_msgq, sizeof(struct can_frame), 15, 4);
+K_MSGQ_DEFINE(can3_rx_msgq, sizeof(struct can_frame), 15, 4);
 
 /* 1. СНАЧАЛА ОБЪЯВЛЯЕМ СТРУКТУРУ КОНТЕКСТА */
 struct can_tx_context {
     const struct device *can_dev;
     struct k_msgq *tx_msgq;
     struct k_msgq *rx_msgq;
-    CAN_SYSTEM_BUS_ID bus_id;
 };
 
 /* 2. ЗАТЕМ ОБЪЯВЛЯЕМ МАССИВ КОНТЕКСТОВ */
 static struct can_tx_context can_contexts[] = {
-    { .can_dev = NULL, .tx_msgq = &can1_tx_msgq, .rx_msgq = &can1_rx_msgq, .bus_id = FD_CAN1 },
-    { .can_dev = NULL, .tx_msgq = &can2_tx_msgq, .rx_msgq = &can2_rx_msgq, .bus_id = FD_CAN2 },
-    { .can_dev = NULL, .tx_msgq = &can3_tx_msgq, .rx_msgq = &can3_rx_msgq, .bus_id = FD_CAN3 },
+    { .can_dev = NULL, .tx_msgq = &can1_tx_msgq, .rx_msgq = &can1_rx_msgq },
+    { .can_dev = NULL, .tx_msgq = &can2_tx_msgq, .rx_msgq = &can2_rx_msgq },
+    { .can_dev = NULL, .tx_msgq = &can3_tx_msgq, .rx_msgq = &can3_rx_msgq },
 };
 
 static struct k_work can_rx_task                    __attribute__((section("DTCM"))); 
@@ -73,9 +72,7 @@ static struct k_work_poll can_task                  __attribute__((section("DTCM
 static void _can_tx_handler(struct k_work *_work);
 static void _can_state_listener_cb(const struct zbus_channel *_chan);
 
-static void can1_tx_callback(const struct device *dev, int error, void *user_data);
-static void can2_tx_callback(const struct device *dev, int error, void *user_data);
-static void can3_tx_callback(const struct device *dev, int error, void *user_data);
+
 
 
 ZBUS_LISTENER_DEFINE(can_state_listener, _can_state_listener_cb);
@@ -87,8 +84,6 @@ ZBUS_CHAN_DEFINE(can_state_chan,
                  can_state_listener, 
                  ZBUS_MSG_INIT(0) 
 );
-
-
 
 
 ZBUS_CHAN_DEFINE(can1_rx_chan,
@@ -135,132 +130,55 @@ ZBUS_CHAN_DEFINE(can3_rx_chan,
  }
 
 
-/* TX Callback от CAN драйвера: вызывается, когда фрейм успешно ушел в шину */
-static void can1_tx_callback(const struct device *dev, int error, void *user_data)
+/* Колбэк завершения отправки: передаётся в can_send, чтобы can_send
+ * ставил кадры в аппаратные TX-мейлбоксы асинхронно без ожидания ACK на шине */
+static void can_tx_done_cb(const struct device *dev, int error, void *user_data)
 {
-    system_can_message_t msg;
-    if (k_msgq_get(&can1_tx_msgq, &msg, K_NO_WAIT) == 0) 
-    {        
-        struct can_frame frame = 
-        {
-            .id = msg.id,
-            .flags = msg.flags,
-            .dlc = msg.dlc,
-        };
-        memcpy(frame.data, msg.data, sizeof(frame.data));
-
-        // Отправляем в CAN контроллер. Передаем ctx в качестве user_data для callback.
-        can_send(can_contexts[0].can_dev, &frame, K_NO_WAIT, can1_tx_callback, 0 );     
+    ARG_UNUSED(user_data);
+    if (error != 0) {
+        LOG_WRN("CAN %s TX error: %d", dev->name, error);
     }
 }
 
-static void can2_tx_callback(const struct device *dev, int error, void *user_data)
-{
-    system_can_message_t msg;
-    if (k_msgq_get(&can2_tx_msgq, &msg, K_NO_WAIT) == 0) 
-    {        
-        struct can_frame frame = 
-        {
-            .id = msg.id,
-            .flags = msg.flags,
-            .dlc = msg.dlc,
-        };
-        memcpy(frame.data, msg.data, sizeof(frame.data));
-
-        // Отправляем в CAN контроллер. Передаем ctx в качестве user_data для callback.
-        can_send(can_contexts[1].can_dev, &frame, K_NO_WAIT, can2_tx_callback, 0 );     
-    }
-}
-
-static void can3_tx_callback(const struct device *dev, int error, void *user_data)
-{
-    system_can_message_t msg;
-    if (k_msgq_get(&can3_tx_msgq, &msg, K_NO_WAIT) == 0) 
-    {        
-        struct can_frame frame = 
-        {
-            .id = msg.id,
-            .flags = msg.flags,
-            .dlc = msg.dlc,
-        };
-        memcpy(frame.data, msg.data, sizeof(frame.data));
-
-        // Отправляем в CAN контроллер. Передаем ctx в качестве user_data для callback.
-        can_send(can_contexts[2].can_dev, &frame, K_NO_WAIT, can3_tx_callback, 0 );     
-    }
-}
-
-/* Обработчик Workqueue: проверяет очереди всех каналов */
+/* Обработчик Workqueue: выгружает очереди всех каналов в аппаратные мейлбоксы */
 static void _can_tx_handler(struct k_work *_work)
 {    
     system_can_message_t msg;
-    if (can_tx_poll_events[0].state != K_POLL_STATE_NOT_READY)
-    {
-        if (k_msgq_get(&can1_tx_msgq, &msg, K_NO_WAIT) == 0) 
+    bool has_more;
+
+    do {
+        has_more = false;
+
+        for (int i = 0; i < NUM_CAN_CHANNELS; i++)
         {
-        
-            struct can_frame frame = {
-            .id = msg.id,
-            .flags = msg.flags,
-            .dlc = msg.dlc,
-            };
-            memcpy(frame.data, msg.data, sizeof(frame.data));
+            while (k_msgq_get(can_contexts[i].tx_msgq, &msg, K_NO_WAIT) == 0) 
+            {
+                struct can_frame frame = {
+                    .id    = msg.id,
+                    .flags = (msg.id > CAN_STD_ID_MASK) ? CAN_FRAME_IDE : 0,
+                    .dlc   = msg.dlc,
+                };
+                memcpy(frame.data, msg.data, MIN(sizeof(frame.data), sizeof(msg.data)));
 
-            // Отправляем в CAN контроллер. Передаем ctx в качестве user_data для callback.
-            int ret = can_send(can_contexts[0].can_dev, &frame, K_NO_WAIT, can1_tx_callback, 0 );
-            if (ret != 0) 
-            {            
-                k_msgq_put(&can1_tx_msgq, &msg, K_NO_WAIT);            
+                /* Загружаем в свободный аппаратный мейлбокс; если все 3 заняты —
+                 * ждём освобождения мейлбокса до 50 мс без потери пакета */
+                int ret = can_send(can_contexts[i].can_dev, &frame, K_MSEC(50),
+                                   can_tx_done_cb, &can_contexts[i]);
+                if (ret != 0) 
+                {            
+                    LOG_WRN("CAN %s send failed (err %d)",
+                            can_contexts[i].can_dev->name, ret);
+                }
+                has_more = true;
             }
+            can_tx_poll_events[i].state = K_POLL_STATE_NOT_READY;
         }
-        can_tx_poll_events[0].state = K_POLL_STATE_NOT_READY;
-    } 
-    if (can_tx_poll_events[1].state != K_POLL_STATE_NOT_READY)
-    {
-        if (k_msgq_get(&can2_tx_msgq, &msg, K_NO_WAIT) == 0) 
-        {
-        
-            struct can_frame frame = {
-            .id = msg.id,
-            .flags = msg.flags,
-            .dlc = msg.dlc,
-            };
-            memcpy(frame.data, msg.data, sizeof(frame.data));
+    } while (has_more);
 
-            // Отправляем в CAN контроллер. Передаем ctx в качестве user_data для callback.
-            int ret = can_send(can_contexts[1].can_dev, &frame, K_NO_WAIT, can2_tx_callback, 0 );
-            if (ret != 0) 
-            {            
-                k_msgq_put(&can1_tx_msgq, &msg, K_NO_WAIT);            
-            }
-        }
-        can_tx_poll_events[1].state = K_POLL_STATE_NOT_READY;
-    } 
-    if (can_tx_poll_events[2].state != K_POLL_STATE_NOT_READY)
-    {
-        if (k_msgq_get(&can3_tx_msgq, &msg, K_NO_WAIT) == 0) 
-        {
-        
-            struct can_frame frame = {
-            .id = msg.id,
-            .flags = msg.flags,
-            .dlc = msg.dlc,
-            };
-            memcpy(frame.data, msg.data, sizeof(frame.data));
-
-            // Отправляем в CAN контроллер. Передаем ctx в качестве user_data для callback.
-            int ret = can_send(can_contexts[2].can_dev, &frame, K_NO_WAIT, can3_tx_callback, 0 );
-            if (ret != 0) 
-            {            
-                k_msgq_put(&can1_tx_msgq, &msg, K_NO_WAIT);            
-            }
-        }
-        can_tx_poll_events[2].state = K_POLL_STATE_NOT_READY;
-    }
-
-    app_worker_poll_submit(&can_task, can_tx_poll_events,ARRAY_SIZE(can_tx_poll_events), CAN_K_WORK);
-    
+    app_worker_poll_submit(&can_task, can_tx_poll_events,
+                           ARRAY_SIZE(can_tx_poll_events), CAN_K_WORK);
 }
+
 
 
 
@@ -308,21 +226,10 @@ static void can_rx_callback(const struct device *dev, struct can_frame *frame, v
         return;
     }
 
-    // Кладываем сырой фрейм в софтовую очередь приема (безопасно для ISR благодаря K_NO_WAIT)
-    if (ctx == &can_contexts[0]) 
-    {
-        k_msgq_put(&can1_rx_msgq, frame, K_NO_WAIT);
-    } 
-    else if (ctx == &can_contexts[1]) 
-    {
-        k_msgq_put(&can2_rx_msgq, frame, K_NO_WAIT);
-    } 
-    else if (ctx == &can_contexts[2]) 
-    {
-        k_msgq_put(&can3_rx_msgq, frame, K_NO_WAIT);
-    }
+    /* Кладём сырой фрейм в софтовую очередь приёма */
+    k_msgq_put(ctx->rx_msgq, frame, K_NO_WAIT);
 
-    // Передаем задачу на обработку приема в защищенный workqueue
+    /* Передаём задачу на обработку приёма в workqueue */
     app_worker_submit(&can_rx_task, CAN_K_WORK);
 }
 

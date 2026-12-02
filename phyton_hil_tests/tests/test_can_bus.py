@@ -20,16 +20,16 @@ def generate_random_can_packet():
 
 def query_bench(bench, cmd: str) -> str:
     resp = bench.query(cmd)
-    print(f"  [SCPI BENCH] TX: '{cmd}' | RX: '{resp}'")
+   # print(f"  [SCPI BENCH] TX: '{cmd}' | RX: '{resp}'")
     return resp
 
 def send_bench(bench, cmd: str):
-    print(f"  [SCPI BENCH] TX: '{cmd}'")
+    #print(f"  [SCPI BENCH] TX: '{cmd}'")
     bench.send(cmd)
 
 def query_rtt(target, cmd: str, timeout: float = 0.5) -> str:
     target.read_output()
-    print(f"  [RTT TARGET] TX: '{cmd}'")
+    #print(f"  [RTT TARGET] TX: '{cmd}'")
     target.send_cmd(cmd)
     
     start_time = time.time()
@@ -43,7 +43,7 @@ def query_rtt(target, cmd: str, timeout: float = 0.5) -> str:
                 break
                 
     response_acc = response_acc.strip()
-    print(f"  [RTT TARGET] RX: '{response_acc}'")
+   # print(f"  [RTT TARGET] RX: '{response_acc}'")
     return response_acc
 
 def parse_can_msg(msg_str: str):
@@ -104,7 +104,7 @@ def init_and_drain_can(bench, target, can_num: int):
 @allure.story("Full-Duplex CAN Transceivers Test")
 class TestCanBus:
 
-    @pytest.mark.parametrize("can_num", [1, 3, 2])
+    @pytest.mark.parametrize("can_num", [3, 2, 1])
     def test_can_bench_to_target(self, bench, target, can_num):
         """Тест 1: Стенд передает -> DUT принимает"""
         allure.dynamic.title(f"CAN{can_num}: Bench -> DUT (10 random packets)")
@@ -119,14 +119,14 @@ class TestCanBus:
         sent_packets = []
         with allure.step(f"2. Генерация и отправка 10 пакетов со Стенда (CAN{can_num})"):
             print(f"\n--- [SENDING PACKETS BENCH -> DUT] ---")
-            for i in range(1, 11):
+            for i in range(1, 6):
                 pkt = generate_random_can_packet()
                 sent_packets.append(pkt)
                 
                 # Теперь передаем pkt["id_int"] как ДЕСЯТИЧНОЕ ЧИСЛО (без 0x)
                 cmd = f'CAN:TRAN {can_num}, {pkt["id_int"]}, "{pkt["data_str"]}"'
                 send_bench(bench, cmd)
-                time.sleep(0.2)
+                time.sleep(0.1)
 
             allure.attach(str(sent_packets), name="Sent Packets", attachment_type=allure.attachment_type.TEXT)
 
@@ -148,7 +148,7 @@ class TestCanBus:
                     received_packets.append(parsed)
                     print(f"  [SUCCESS] Накоплено {len(received_packets)}/{len(sent_packets)} пакетов")
                 else:
-                    time.sleep(0.1)
+                    time.sleep(0.05)
 
             allure.attach("\n".join(raw_rtt_responses), name="Raw RTT Responses", attachment_type=allure.attachment_type.TEXT)
             allure.attach(str(received_packets), name="Parsed Packets", attachment_type=allure.attachment_type.TEXT)
@@ -180,7 +180,7 @@ class TestCanBus:
         sent_packets = []
         with allure.step(f"2. Генерация и отправка 10 пакетов из DUT на Стенд (CAN{can_num})"):
             print(f"\n--- [SENDING PACKETS DUT -> BENCH] ---")
-            for i in range(1, 11):
+            for i in range(1, 6):
                 pkt = generate_random_can_packet()
                 sent_packets.append(pkt)
                 

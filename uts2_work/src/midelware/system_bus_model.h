@@ -76,9 +76,11 @@ typedef enum
 } SYSTEM_BUS_DATA_TYPE;
 
 
+#if defined(CONFIG_CAN_FD_MODE)
 #define SYS_CAN_MAX_DLEN 64
-
-//#define SYS_CAN_MAX_DLEN 8
+#else
+#define SYS_CAN_MAX_DLEN 8
+#endif
 
 
 typedef struct {
