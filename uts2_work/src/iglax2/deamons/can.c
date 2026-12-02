@@ -65,7 +65,7 @@ static struct can_tx_context can_contexts[] = {
     { .can_dev = NULL, .tx_msgq = &can3_tx_msgq, .rx_msgq = &can3_rx_msgq, .bus_id =  CLASIC_CAN3 },
 };
 
-static struct k_work can_rx_task; 
+
 static struct k_work can1_rx_task; 
 static struct k_work can2_rx_task; 
 static struct k_work can3_rx_task; 

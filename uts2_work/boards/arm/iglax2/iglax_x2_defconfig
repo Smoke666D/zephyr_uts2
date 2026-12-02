@@ -1,93 +1,107 @@
-
-# Включаем аппаратный математический сопроцессор (Hardware FPU)
+# ==============================================================================
+# 1. Аппаратный FPU и системные стеки
+# ==============================================================================
 CONFIG_FPU=y
-# Включаем сохранение контекста fpu 
 CONFIG_FPU_SHARING=y
 
-# Включаем поддержку SEGGER RTT
-CONFIG_USE_SEGGER_RTT=y
-# Переводим стандартный вывод (printk) и консоль в RTT (займет Channel 0)
-CONFIG_CONSOLE=y
+CONFIG_MAIN_STACK_SIZE=4096
+CONFIG_SYSTEM_WORKQUEUE_STACK_SIZE=8192
+CONFIG_HEAP_MEM_POOL_SIZE=32768
 
+# ==============================================================================
+# 2. SEGGER RTT (Консоль и логи)
+# ==============================================================================
+CONFIG_USE_SEGGER_RTT=y
+CONFIG_CONSOLE=y
 CONFIG_RTT_CONSOLE=y
 CONFIG_UART_CONSOLE=n
 
-
-# Если используется подсистема логирования Zephyr (LOG_INF/LOG_ERR)
 CONFIG_LOG=y
-CONFIG_LOG_MODE_IMMEDIATE=y
-CONFIG_LOG_BUFFER_SIZE=4096
-CONFIG_SEGGER_RTT_BUFFER_SIZE_UP=4096
+CONFIG_LOG_MODE_DEFERRED=y
+CONFIG_LOG_MODE_IMMEDIATE=n
+CONFIG_LOG_BUFFER_SIZE=16384
+CONFIG_SEGGER_RTT_BUFFER_SIZE_UP=16384
 CONFIG_LOG_BACKEND_RTT=y
 CONFIG_LOG_BACKEND_UART=n
 
-# Настройка буферов SEGGER RTT (опционально, под ваши нужды)
 CONFIG_SEGGER_RTT_MAX_NUM_UP_BUFFERS=2
 CONFIG_SEGGER_RTT_MAX_NUM_DOWN_BUFFERS=2
-CONFIG_SEGGER_RTT_BUFFER_SIZE_UP=1024
 CONFIG_SEGGER_RTT_BUFFER_SIZE_DOWN=256
-
-
-
-# ==============================================================================
-# 3. USB (Отдельный независимый канал CDC_ACM для ваших данных)
-# ==============================================================================
-# Активируем новый стек USB и автозапуск серийного порта
-
-CONFIG_CAN=y
-# Новый USB Device стек
-#CONFIG_USB_DEVICE_STACK_NEXT=y
-#CONFIG_USBD_CDC_ACM_CLASS=y
-
-# Стандартная подсистема UART для работы с CDC как с обычным UART
-#CONFIG_SERIAL=y
-#CONFIG_UART_LINE_CTRL=y
-
-# Отключаем логи ядра нового USB-стека
-#CONFIG_USBD_LOG_LEVEL_OFF=y
-# Отключаем логи аппаратного драйвера контроллера (STM32 UDC)
-#CONFIG_UDC_DRIVER_LOG_LEVEL_OFF=y
-# Отключаем логи класса CDC ACM
-#CONFIG_USBD_CDC_ACM_LOG_LEVEL_OFF=y
 
 CONFIG_CBPRINTF_FP_SUPPORT=y
 CONFIG_PICOLIBC_IO_FLOAT=y
 
-#CONFIG_FLASH=y
-#CONFIG_FLASH_MAP=y
-#CONFIG_FLASH_PAGE_LAYOUT=y
-#CONFIG_FLASH_LOG_LEVEL_INF=y
+# ==============================================================================
+# 3. Периферия (CAN, SPI, Акселерометр)
+# ==============================================================================
+CONFIG_CAN=y
 
-# --- SPI и Акселерометр ---
 CONFIG_SPI=y
 CONFIG_SENSOR=y
 CONFIG_LIS2DH=y
 CONFIG_LIS2DH_TRIGGER_GLOBAL_THREAD=y
 
-CONFIG_MAIN_STACK_SIZE=4096
-CONFIG_SYSTEM_WORKQUEUE_STACK_SIZE=2048 
-CONFIG_HEAP_MEM_POOL_SIZE=16384
+# ==============================================================================
+# 4. Flash и файловая система LittleFS
+# ==============================================================================
+CONFIG_FLASH=y
+CONFIG_FLASH_MAP=y
+CONFIG_FLASH_PAGE_LAYOUT=y
 
-# ==========================================
-# 2. Новый USB Device Stack (USBD) + CDC ACM
-# ==========================================
+CONFIG_FILE_SYSTEM=y
+CONFIG_FILE_SYSTEM_LITTLEFS=y
+CONFIG_FILE_SYSTEM_MKFS=y
+
+CONFIG_FLASH_LOG_LEVEL_INF=y
+CONFIG_FS_LOG_LEVEL_INF=y
+
+# ==============================================================================
+# 5. Новый USB Device Stack (USBD) + CDC ACM
+# ==============================================================================
 CONFIG_USB_DEVICE_STACK=n
 CONFIG_USB_DEVICE_STACK_NEXT=y
 CONFIG_UDC_STM32=y
 CONFIG_USBD_CDC_ACM_CLASS=y
-
 
 CONFIG_SERIAL=y
 CONFIG_UART_LINE_CTRL=y
 CONFIG_UART_INTERRUPT_DRIVEN=y
 CONFIG_RING_BUFFER=y
 
-# Включи подробные логи USB в RTT, чтобы увидеть, на каком этапе всё встало
-
 CONFIG_USBD_THREAD_STACK_SIZE=2048
-CONFIG_UDC_DRIVER_LOG_LEVEL_INF=y
+CONFIG_UDC_DRIVER_LOG_LEVEL_WRN=y
 CONFIG_USBD_LOG_LEVEL_INF=y
 
-# ==========================================
-# 3. MCUmgr (SMP) поверх USB CDC ACM
-# ==========================================
+# ==============================================================================
+# 6. MCUmgr (SMP) поверх USB CDC ACM + FS
+# ==============================================================================
+CONFIG_UART_MCUMGR=y
+CONFIG_MCUMGR=y
+CONFIG_NET_BUF=y
+CONFIG_ZCBOR=y
+CONFIG_CRC=y
+CONFIG_BASE64=y
+
+CONFIG_MCUMGR_TRANSPORT_UART=y
+
+# Группа системных команд (включая параметры SMP для smpmgr и echo)
+CONFIG_MCUMGR_GRP_OS=y
+CONFIG_MCUMGR_GRP_OS_MCUMGR_PARAMS=y
+CONFIG_MCUMGR_GRP_OS_ECHO=y
+
+# Группа работы с файловой системой
+CONFIG_MCUMGR_GRP_FS=y
+CONFIG_MCUMGR_GRP_FS_MAX_FILE_SIZE_64KB=y
+CONFIG_MCUMGR_GRP_FS_DL_CHUNK_SIZE_LIMIT=y
+
+# Буферы SMP (должны вмещать чанки передачи файлов)
+CONFIG_MCUMGR_TRANSPORT_NETBUF_SIZE=1024
+CONFIG_MCUMGR_TRANSPORT_NETBUF_COUNT=4
+
+CONFIG_MCUMGR_TRANSPORT_LOG_LEVEL_DBG=y
+CONFIG_MCUMGR_LOG_LEVEL_DBG=y
+# Настройка буферов MCUmgr и максимального размера кадра при скачивании (download)
+CONFIG_MCUMGR_TRANSPORT_NETBUF_SIZE=2048
+CONFIG_MCUMGR_TRANSPORT_NETBUF_COUNT=4
+CONFIG_MCUMGR_GRP_FS_DL_CHUNK_SIZE_LIMIT=y
+CONFIG_MCUMGR_GRP_FS_DL_CHUNK_SIZE=512

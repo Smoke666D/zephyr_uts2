@@ -229,6 +229,10 @@ SYS_INIT(_scpi_server_init, APPLICATION, 80);
 #include <zephyr/usb/usbd.h>
 #include <sample_usbd.h>
 #include <stm32f4xx.h>
+#include <zephyr/fs/fs.h>
+#include <zephyr/fs/littlefs.h>
+#include <zephyr/storage/flash_map.h>
+#include <string.h>
 
 #define USB_OTG_FS_DEVICE ((USB_OTG_DeviceTypeDef *)(USB_OTG_FS_PERIPH_BASE + USB_OTG_DEVICE_BASE))
 
@@ -266,6 +270,7 @@ void igla_usb_reconnect(void)
 	k_msleep(100);
 
 	force_vbus_valid();
+    k_msleep(10);
 	USB_OTG_FS_DEVICE->DCTL &= ~USB_OTG_DCTL_SDIS;
 }
 
@@ -317,9 +322,12 @@ static void usbd_msg_cb(struct usbd_context *const ctx,
 }
 
 
+
 static int usb_cdc_sys_init(void)
 {
 	int err;
+
+ 
 
 	k_work_init_delayable(&usb_recovery_work, usb_recovery_handler);
 
@@ -360,7 +368,7 @@ static int usb_cdc_sys_init(void)
 		LOG_ERR("usbd_enable failed: %d", err);
 		return err;
 	}
-
+k_msleep(20);
 	igla_usb_reconnect();
 
 	/* Запускаем фоновый контроль на случай, если кабель воткнут позже старта платы */
@@ -370,4 +378,74 @@ static int usb_cdc_sys_init(void)
 	return 0;
 }
 
-SYS_INIT(usb_cdc_sys_init, APPLICATION, CONFIG_APPLICATION_INIT_PRIORITY);
+SYS_INIT(usb_cdc_sys_init, APPLICATION, 80);
+
+#define TEST_FILE_PATH "/lfs1/boot_test.txt"
+
+static int run_littlefs_self_test(void)
+{
+	const struct device *flash_dev = DEVICE_DT_GET(DT_NODELABEL(mx25l128));
+	struct fs_file_t file;
+	const char *write_str = "MX25L128 LittleFS SPI OK!";
+	char read_buf[64] = {0};
+	struct fs_statvfs stats;
+	int rc;
+k_msleep(20);
+	if (!device_is_ready(flash_dev)) {
+		LOG_ERR("QSPI Flash device mx25l128 is NOT ready!");
+		return -ENODEV;
+	}
+	LOG_INF("QSPI Flash mx25l128 ready (1-line SPI mode)");
+
+	/* Проверяем, смонтировался ли раздел /lfs1 через fstab */
+	rc = fs_statvfs("/lfs1", &stats);
+	if (rc < 0) {
+		LOG_WRN("/lfs1 not mounted yet (err %d), formatting...", rc);
+		rc = fs_mkfs(FS_LITTLEFS, (uintptr_t)PARTITION_ID(storage_partition), NULL, 0);
+		if (rc < 0) {
+			LOG_ERR("LittleFS format failed: %d", rc);
+			return rc;
+		}
+		LOG_INF("LittleFS formatted successfully");
+	}
+
+	/* Тест записи файла */
+	fs_file_t_init(&file);
+	rc = fs_open(&file, TEST_FILE_PATH, FS_O_CREATE | FS_O_RDWR | FS_O_TRUNC);
+	if (rc < 0) {
+		LOG_ERR("Failed to open %s for write: %d", TEST_FILE_PATH, rc);
+		return rc;
+	}
+
+	rc = fs_write(&file, write_str, strlen(write_str));
+	fs_close(&file);
+	if (rc < 0) {
+		LOG_ERR("Failed to write test file: %d", rc);
+		return rc;
+	}
+
+	/* Тест чтения файла обратно */
+	fs_file_t_init(&file);
+	rc = fs_open(&file, TEST_FILE_PATH, FS_O_READ);
+	if (rc < 0) {
+		LOG_ERR("Failed to open %s for read: %d", TEST_FILE_PATH, rc);
+		return rc;
+	}
+
+	rc = fs_read(&file, read_buf, sizeof(read_buf) - 1);
+	fs_close(&file);
+	if (rc < 0) {
+		LOG_ERR("Failed to read test file: %d", rc);
+		return rc;
+	}
+
+	if (strcmp(write_str, read_buf) != 0) {
+		LOG_ERR("Verify mismatch! Wrote '%s', read '%s'", write_str, read_buf);
+		return -EIO;
+	}
+
+	LOG_INF("LittleFS self-test PASSED! Read back: '%s'", read_buf);
+    k_msleep(20);
+	return 0;
+}
+SYS_INIT(run_littlefs_self_test, APPLICATION, 94);

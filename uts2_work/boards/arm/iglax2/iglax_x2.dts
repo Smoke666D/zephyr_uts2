@@ -16,8 +16,10 @@
 	chosen {	
 		zephyr,sram = &sram0;
 		zephyr,flash = &flash0;
-		
+		zephyr,uart-mcumgr = &cdc_acm_uart0;
 	};
+
+
 
 	transistor_inputs: transistor-inputs {
 		compatible = "gpio-keys";
@@ -111,6 +113,21 @@
 			gpios = <&gpioe 11 GPIO_ACTIVE_HIGH>;
 		};
 	};
+
+	fstab {
+		compatible = "zephyr,fstab";
+		lfs1: lfs1 {
+			compatible = "zephyr,fstab,littlefs";
+			mount-point = "/lfs1";
+			partition = <&storage_partition>;
+			automount;
+			read-size = <16>;
+			prog-size = <16>;
+			cache-size = <64>;
+			lookahead-size = <32>;
+			block-cycles = <512>;
+		};
+	};
 };
 
 &clk_hsi {
@@ -151,17 +168,17 @@
 	status = "disabled";
 };
 
-/* Привязываем стандартную метку нового USB-стека к аппаратному контроллеру */
-zephyr_udc0: &usbotg_fs {
-    status = "okay";
-    pinctrl-0 = <&usb_otg_fs_dm_pa11 &usb_otg_fs_dp_pa12>;
-    pinctrl-names = "default";
 
-    /* Определяем виртуальный UART для CDC ACM внутри контроллера */
-    cdc_acm_uart0: cdc_acm_uart0 {
-        compatible = "zephyr,cdc-acm-uart";
-        label = "CDC_ACM_0";
-    };
+
+zephyr_udc0: &usbotg_fs {
+	status = "okay";
+	pinctrl-0 = <&usb_otg_fs_dm_pa11 &usb_otg_fs_dp_pa12>;
+	pinctrl-names = "default";
+	/delete-property/ vbus-gpios;
+
+	cdc_acm_uart0: cdc_acm_uart0 {
+		compatible = "zephyr,cdc-acm-uart";
+	};
 };
 
 &spi2 {
@@ -213,12 +230,77 @@ zephyr_udc0: &usbotg_fs {
 };
 
 
-zephyr_udc0: &usbotg_fs {
-    status = "okay";
-    pinctrl-0 = <&usb_otg_fs_dm_pa11 &usb_otg_fs_dp_pa12>;
-    pinctrl-names = "default";
-    /delete-property/ vbus-gpios;
-    cdc_acm_uart0: cdc_acm_uart0 {
-        compatible = "zephyr,cdc-acm-uart";
-    };
+
+
+&pinctrl {
+	quadspi_clk_pb1: quadspi_clk_pb1 {
+		pinmux = <STM32_PINMUX('B', 1, AF9)>;
+		slew-rate = "very-high-speed";
+	};
+
+	quadspi_ncs_pc11: quadspi_ncs_pc11 {
+		pinmux = <STM32_PINMUX('C', 11, AF9)>;
+		bias-pull-up;
+		slew-rate = "very-high-speed";
+	};
+
+	quadspi_io0_pa6: quadspi_io0_pa6 {
+		pinmux = <STM32_PINMUX('A', 6, AF10)>;
+		bias-pull-up;
+		slew-rate = "very-high-speed";
+	};
+
+	quadspi_io1_pa7: quadspi_io1_pa7 {
+		pinmux = <STM32_PINMUX('A', 7, AF10)>;
+		bias-pull-up;
+		slew-rate = "very-high-speed";
+	};
+
+	quadspi_io2_pc4: quadspi_io2_pc4 {
+		pinmux = <STM32_PINMUX('C', 4, AF10)>;
+		bias-pull-up;
+		slew-rate = "very-high-speed";
+	};
+
+	quadspi_io3_pc5: quadspi_io3_pc5 {
+		pinmux = <STM32_PINMUX('C', 5, AF10)>;
+		bias-pull-up;
+		slew-rate = "very-high-speed";
+	};
+};
+
+
+
+&quadspi {
+	status = "okay";
+	pinctrl-0 = <&quadspi_clk_pb1
+		     &quadspi_ncs_pc11
+		     &quadspi_io0_pa6
+		     &quadspi_io1_pa7
+		     &quadspi_io2_pc4
+		     &quadspi_io3_pc5>;
+	pinctrl-names = "default";
+
+	flash-id = <2>;
+
+	mx25l128: qspi-nor-flash@0 {
+		compatible = "st,stm32-qspi-nor";
+		reg = <0>;
+		qspi-max-frequency = <10000000>; /* 20 МГц для стабильного старта */
+		size = <134217728>;              /* 128 Мбит = 16 МБ */
+		jedec-id = [c2 20 18];
+		spi-bus-width = <1>;             /* Обычный 1-line SPI (не требует QE бита) */
+	
+		partitions {
+			compatible = "fixed-partitions";
+			#address-cells = <1>;
+			#size-cells = <1>;
+
+			/* Весь объем 16 МБ (0x01000000) под LittleFS */
+			storage_partition: partition@0 {
+				label = "storage";
+				reg = <0x00000000 0x00100000>;
+			};
+		};
+	};
 };
