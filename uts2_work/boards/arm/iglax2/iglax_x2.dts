@@ -16,6 +16,7 @@
 	chosen {	
 		zephyr,sram = &sram0;
 		zephyr,flash = &flash0;
+		
 	};
 
 	transistor_inputs: transistor-inputs {
@@ -128,7 +129,7 @@
 	mul-n = <72>;
 	div-p = <2>;
 	div-q = <3>;
-	clocks = <&clk_hsi>;
+	clocks = <&clk_hse>;
 	status = "okay";
 };
 
@@ -142,6 +143,7 @@
 };
 
 &clk48 {
+	
 	status = "okay";
 };
 
@@ -208,4 +210,15 @@ zephyr_udc0: &usbotg_fs {
     pinctrl-0 = <&can3_rx_pa8 &can3_tx_pb4>;
     pinctrl-names = "default";
     bitrate = <500000>;
+};
+
+
+zephyr_udc0: &usbotg_fs {
+    status = "okay";
+    pinctrl-0 = <&usb_otg_fs_dm_pa11 &usb_otg_fs_dp_pa12>;
+    pinctrl-names = "default";
+    /delete-property/ vbus-gpios;
+    cdc_acm_uart0: cdc_acm_uart0 {
+        compatible = "zephyr,cdc-acm-uart";
+    };
 };
