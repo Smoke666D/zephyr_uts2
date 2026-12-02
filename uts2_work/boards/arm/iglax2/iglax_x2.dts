@@ -304,3 +304,52 @@ zephyr_udc0: &usbotg_fs {
 		};
 	};
 };
+
+#include <zephyr/dt-bindings/adc/adc.h>
+
+&dma2 {
+	status = "okay";
+};
+
+&adc123_common {
+	st,adc-prescaler = <4>;
+	status = "okay";
+};
+
+
+
+&adc1 {
+	pinctrl-0 = <&adc1_in10_pc0 &adc1_in11_pc1>;
+	pinctrl-names = "default";
+	/* DMA2, Stream 0, Channel 0: Peripheral-to-Memory, 16-bit (HALF_WORD), Memory Increment */
+	dmas = <&dma2 0 0 (STM32_DMA_PERIPH_TO_MEMORY | STM32_DMA_MEM_INC | STM32_DMA_MEM_16BITS | STM32_DMA_PERIPH_16BITS) 0x03>;
+	dma-names = "dmamux";
+	status = "okay";
+
+	#address-cells = <1>;
+	#size-cells = <0>;
+
+	channel@a {
+		reg = <10>;
+		zephyr,gain = "ADC_GAIN_1";
+		zephyr,reference = "ADC_REF_INTERNAL";
+		zephyr,acquisition-time = <ADC_ACQ_TIME(ADC_ACQ_TIME_TICKS, 84)>;
+		zephyr,resolution = <12>;
+	};
+
+	channel@b {
+		reg = <11>;
+		zephyr,gain = "ADC_GAIN_1";
+		zephyr,reference = "ADC_REF_INTERNAL";
+		zephyr,acquisition-time = <ADC_ACQ_TIME(ADC_ACQ_TIME_TICKS, 84)>;
+		zephyr,resolution = <12>;
+	};
+
+	channel@11 {
+		reg = <17>;
+		zephyr,gain = "ADC_GAIN_1";
+		zephyr,reference = "ADC_REF_INTERNAL";
+		zephyr,acquisition-time = <ADC_ACQ_TIME(ADC_ACQ_TIME_TICKS, 480)>;
+		zephyr,resolution = <12>;
+	};
+};
