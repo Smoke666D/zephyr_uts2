@@ -162,7 +162,20 @@ static const scpi_command_t scpi_commands[] =
     { .pattern = "CAN:COUNt?",               .callback = cmd_can_count_q,           },
     { .pattern = "CAN:CLEar",                .callback = cmd_can_clear,             },
   //  { .pattern = "CAN:STATus?",              .callback = cmd_can_status_q,          },
+
+    //{ .pattern = "UART:BAUDrate",       .callback = cmd_uart_baud,     },
+    //{ .pattern = "UART:BAUDrate?",      .callback = cmd_uart_baud_q,   },
+    // Текстовый режим
+    { .pattern = "UART:TRANsmit",           .callback = cmd_uart_transmit,    },
+    { .pattern = "UART:RECEive?",           .callback = cmd_uart_receive_q,   },
     
+    // Бинарный режим (сырые байты через пробел)
+  //  { .pattern = "UART:TRANsmit:HEX",       .callback = cmd_uart_transmit_hex      },
+  //  { .pattern = "UART:RECEive:HEX?",       .callback = cmd_uart_receive_hex_q     },
+    { .pattern = "UART:COUNt?",             .callback = cmd_uart_count_q,          },
+    { .pattern = "UART:CLEar",              .callback = cmd_uart_clear,            },
+    //{ .pattern = "UART:TRANsceiver:MODE",              .callback = cmd_uart_mode,            },
+    //{ .pattern = "UART:TRANsceiver:MODE?",              .callback = cmd_uart_mode_q,            },
     SCPI_CMD_LIST_END
 };
 

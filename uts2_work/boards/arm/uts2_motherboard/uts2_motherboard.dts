@@ -91,13 +91,14 @@
 		en_usb_top: en_8 {
 			gpios = <&gpioc 6 GPIO_ACTIVE_HIGH>;
 		};
+		/* Пин перевода трансиверов LIN в рабочий режим (Wakeup) */
+		lin_slp_control: lin_slp {		
+			gpios = <&gpioc 3 GPIO_ACTIVE_LOW>;
+		};
+
 	};
 
-	/* Пин перевода трансиверов LIN в рабочий режим (Wakeup) */
-	lin_slp_control {
-		compatible = "zephyr,user";
-		slp-gpios = <&gpioc 3 GPIO_ACTIVE_HIGH>;
-	};
+	
 
 	/* Внешнее прерывание RDY от АЦП ADS1115 */
 	ads_interrupt_node {
@@ -136,6 +137,8 @@
 		status = "okay";
 	};
 };
+
+
 
 /* ====================================================================
  *  ПИТАНИЕ И ТАКТИРОВАНИЕ (384 МГц от HSE 32 МГц)

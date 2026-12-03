@@ -7,3 +7,4 @@
 #include "input.h"
 #include "can.h"
 #include "sense.h"
+#include "uart.h"

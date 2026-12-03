@@ -10,7 +10,7 @@
 
 #include <zephyr/kernel.h>
 #include "system_define.h"
-#include "can_fd.h"
+
 #include "system_bus_model.h"
 
 #define CAN_CH_COUNT 3
@@ -205,7 +205,7 @@ scpi_result_t cmd_can_transmit(scpi_t *context)
     const char *data_str;
     size_t str_len;
    
-    
+
     
 
     // 1. Канал (1..3)

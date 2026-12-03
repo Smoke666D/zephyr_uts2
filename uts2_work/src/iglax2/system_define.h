@@ -16,7 +16,12 @@
 #define ACC_DEAMON_INIT_PRIOR           80
 #define CAN_DEAMON_INIT_LEVEL           APPLICATION 
 #define CAN_DEAMON_INIT_PRIOR           50 
+#define LIN_DEAMON_INIT_LEVEL           APPLICATION 
+#define LIN_DEAMON_INIT_PRIOR           51 
+#define SPCI_LIN_INIT_LEVEL             APPLICATION
+#define SPCI_LIN_INIT_PRIOR             52
 
+#define LIN_K_WORK                      REAL_TIME_WORKER
 #define CAN_K_WORK                      REAL_TIME_WORKER
 #define DINPUT_K_WORK                   COMMON_WORKER  
 #define OUT_CTL_K_WORK                  COMMON_WORKER

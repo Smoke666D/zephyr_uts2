@@ -33,6 +33,22 @@
  **************************************************************************************************/
 LOG_MODULE_REGISTER(power_control_module, LOG_LEVEL_INF);
 
+
+static const struct gpio_dt_spec power_switches[] = 
+{
+    GPIO_DT_SPEC_GET(DT_NODELABEL(en_dut2), gpios),
+    GPIO_DT_SPEC_GET(DT_NODELABEL(en_dut3), gpios),
+    GPIO_DT_SPEC_GET(DT_NODELABEL(en_p12v), gpios),
+    GPIO_DT_SPEC_GET(DT_NODELABEL(en_p24v), gpios),
+    GPIO_DT_SPEC_GET(DT_NODELABEL(en_va), gpios),
+    GPIO_DT_SPEC_GET(DT_NODELABEL(en_usb_out), gpios),
+    GPIO_DT_SPEC_GET(DT_NODELABEL(en_usb_boot), gpios),
+    GPIO_DT_SPEC_GET(DT_NODELABEL(en_usb_top), gpios),
+    GPIO_DT_SPEC_GET(DT_NODELABEL(lin_slp_control), gpios)
+};
+
+#define POWER_CONTROL_LINE_CNT ARRAY_SIZE(power_switches)
+
 typedef struct power_control_line_msg 
 {
     bool state[POWER_CONTROL_LINE_CNT]; // Наш тестовый буфер (8 шагов * 2 канала)
@@ -63,17 +79,7 @@ ZBUS_CHAN_DEFINE(discrete_control_chan,
                  {0}
 );
 
-static const struct gpio_dt_spec power_switches[POWER_CONTROL_LINE_CNT] = 
-{
-    GPIO_DT_SPEC_GET(DT_NODELABEL(en_dut2), gpios),
-    GPIO_DT_SPEC_GET(DT_NODELABEL(en_dut3), gpios),
-    GPIO_DT_SPEC_GET(DT_NODELABEL(en_p12v), gpios),
-    GPIO_DT_SPEC_GET(DT_NODELABEL(en_p24v), gpios),
-    GPIO_DT_SPEC_GET(DT_NODELABEL(en_va), gpios),
-    GPIO_DT_SPEC_GET(DT_NODELABEL(en_usb_out), gpios),
-    GPIO_DT_SPEC_GET(DT_NODELABEL(en_usb_boot), gpios),
-    GPIO_DT_SPEC_GET(DT_NODELABEL(en_usb_top), gpios)
-};
+
 
 /***************************************************************************************************
  *                                        PRIVATE FUNCTIONS
@@ -174,6 +180,7 @@ SERVER_OUT_CHANNEL_DEFINE(EN_VA,       &discrete_control_chan, 4, BOOL_DATA);
 SERVER_OUT_CHANNEL_DEFINE(EN_USB_OUT,  &discrete_control_chan, 5, BOOL_DATA);
 SERVER_OUT_CHANNEL_DEFINE(EN_USB_BOOT, &discrete_control_chan, 6, BOOL_DATA);
 SERVER_OUT_CHANNEL_DEFINE(EN_USB_TOP,  &discrete_control_chan, 7, BOOL_DATA);
+SERVER_OUT_CHANNEL_DEFINE(LIN_SLEEP,  &discrete_control_chan, 8, BOOL_DATA);
 
 /***************************************************************************************************
  *                                           END OF FILE

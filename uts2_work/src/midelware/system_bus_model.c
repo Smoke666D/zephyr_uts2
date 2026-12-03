@@ -85,6 +85,27 @@ static inline bool _validate_and_claim_handler(SYSTEM_BUS_ID id, SYSTEM_BUS_DATA
 }
 
 
+int bus_set_uart(SYSTEM_BUS_ID id,  uint8_t * _val)
+{
+    const struct system_bus_handler *handler = _get_valid_handler(id);
+    if (false
+        || handler == NULL 
+        || _val == NULL
+    ) 
+    {
+        return -EINVAL;
+    }          
+    
+    if (handler->queue == NULL) 
+    {
+        return -ENODEV; // У этого канала нет очереди (например, это чистый датчик)
+    }
+    struct k_msgq *target_queue = (struct k_msgq *)handler->queue;
+    uint8_t _request = *_val;
+ 
+    return k_msgq_put(target_queue, &_request, K_MSEC(10));  
+}
+
 
 int bus_set_can(SYSTEM_BUS_ID id,  system_can_message_t * _val)
 {
@@ -104,10 +125,30 @@ int bus_set_can(SYSTEM_BUS_ID id,  system_can_message_t * _val)
     struct k_msgq *target_queue = (struct k_msgq *)handler->queue;
     system_can_message_t _request = *_val;
  
-    return k_msgq_put(target_queue, &_request, K_MSEC(10));
-
-    
+    return k_msgq_put(target_queue, &_request, K_MSEC(10));  
 }
+
+
+int bus_get_uart(SYSTEM_BUS_ID id,  uint8_t * _val)
+{
+const struct system_bus_handler *handler = _get_valid_handler(id);
+    if (false
+        || handler == NULL 
+        || _val == NULL
+    ) 
+    {
+        return -EINVAL;
+    } 
+     const uint8_t *channel_msg = (const uint8_t *)zbus_chan_msg(handler->channel);
+    if (channel_msg == NULL)
+    {
+        return -ENODEV;
+    }   
+     *_val = *channel_msg;  
+    return 0;
+
+}
+
 
 int bus_get_can(SYSTEM_BUS_ID id,  system_can_message_t * _val)
 {

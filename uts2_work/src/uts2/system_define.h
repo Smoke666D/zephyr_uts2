@@ -27,6 +27,8 @@
 #define MCP_CTL_DEAMON_INIT_PRIOR       70
 #define SPCI_CAN_INIT_LEVEL             APPLICATION
 #define SPCI_CAN_INIT_PRIOR             51
+#define SPCI_LIN_INIT_LEVEL             APPLICATION
+#define SPCI_LIN_INIT_PRIOR             52
 #define SERVER_INIT_LEVEL               POST_KERNEL
 #define SERVER_INIT_PRIOR               90
 
@@ -197,6 +199,7 @@ typedef enum
     LIN3_RX,
     LIN4_TX,
     LIN4_RX,
+    LIN_SLEEP,
     USB_FB_MUX,    
     UART_DETECT_DATA,
     UART_DETECT_CONFIG,

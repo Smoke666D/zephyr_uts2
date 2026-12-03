@@ -105,6 +105,9 @@ static const scpi_command_t scpi_commands[] =
     { .pattern = "CAN:COUNt?",               .callback = cmd_can_count_q,           },
     { .pattern = "CAN:CLEar",                .callback = cmd_can_clear,             },
   //  { .pattern = "CAN:STATus?",              .callback = cmd_can_status_q,          },
+
+    { .pattern = "UART:TRANsmit",           .callback = cmd_uart_transmit,    },
+    { .pattern = "UART:RECEive?",           .callback = cmd_uart_receive_q,   },
     SCPI_CMD_LIST_END
 };
 

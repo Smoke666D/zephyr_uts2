@@ -64,7 +64,7 @@ typedef enum
 
 
 
-#define POWER_CONTROL_LINE_CNT 8
+
 
 typedef enum
 {  
@@ -247,17 +247,23 @@ int bus_clear_mask(SYSTEM_BUS_ID id, uint32_t mask);
 #define SERVER_CH_GET_BIT(id, mask, val) bus_get_bit(id, mask, val)
 
 int bus_set_can(SYSTEM_BUS_ID id,  system_can_message_t * _val);
+int bus_set_uart(SYSTEM_BUS_ID id,  uint8_t * _val);
 
 #define SYSTEM_BUS_SET_P(id, val) _Generic(*(val), \
-    system_can_message_t: bus_set_can              \
+    system_can_message_t: bus_set_can,             \
+    uint8_t: bus_set_uart,                          \
+    char: bus_set_uart                          \
 )((id), (val))
 
 
 
 int bus_get_can(SYSTEM_BUS_ID id,  system_can_message_t * _val);
+int bus_get_uart(SYSTEM_BUS_ID id,  uint8_t * _val);
 
 #define SYSTEM_BUS_GET_P(id, val) _Generic(*(val), \
-    system_can_message_t: bus_get_can              \
+    system_can_message_t: bus_get_can,             \
+    uint8_t: bus_get_uart,                          \
+    char: bus_get_uart                          \
 )((id), (val))
 
 /* Базовые функции установки массива параметров */
