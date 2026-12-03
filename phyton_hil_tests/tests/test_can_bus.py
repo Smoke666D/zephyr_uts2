@@ -114,8 +114,14 @@ class TestCanBus:
         print(f"=======================================================")
 
         with allure.step(f"1. Включение CAN{can_num} на стенде и очистка буферов"):
-            init_and_drain_can(bench, target, can_num)
-            target.send_cmd("OUTPut:OD OD7, OFF; OD OD8, OFF; OD OD9, OFF; OD OD10, OFF; OD OD11, OFF;")
+           init_and_drain_can(bench, target, can_num)
+           target.send_cmd("OUTPut:OD OD7, OFF; OD OD8, OFF; OD OD9, OFF; OD OD10, OFF; OD OD11, OFF;")
+           target.send_cmd("CAN:STAT 1,ON")
+           target.send_cmd("CAN:STAT 2,ON")
+           target.send_cmd("CAN:STAT 3,ON")
+           bench.send("CAN:STAT 1,ON")
+           bench.send("CAN:STAT 2,ON")
+           bench.send("CAN:STAT 3,ON")
         sent_packets = []
         with allure.step(f"2. Генерация и отправка 10 пакетов со Стенда (CAN{can_num})"):
             print(f"\n--- [SENDING PACKETS BENCH -> DUT] ---")

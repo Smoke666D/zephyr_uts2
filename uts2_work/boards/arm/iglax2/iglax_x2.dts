@@ -229,6 +229,19 @@ zephyr_udc0: &usbotg_fs {
     bitrate = <500000>;
 };
 
+&usart6 {
+	pinctrl-0 = <&usart6_tx_pc6 &usart6_rx_pc7>;
+	pinctrl-names = "default";
+	current-speed = <19200>;
+	status = "okay";
+};
+
+&uart5 {
+	pinctrl-0 = <&uart5_tx_pc12 &uart5_rx_pd2>;
+	pinctrl-names = "default";
+	current-speed = <19200>;
+	status = "okay";
+};
 
 
 

@@ -288,6 +288,7 @@ static const scpi_choice_def_t adc_channel_choices[] = {
     {"ENV_USB",        ENV_USB},
     {"ENV_VDOUT2",     ENV_VDOUT2},
     {"ENV_VDOUT3",     ENV_VDOUT3},
+    {"NTC",            NTC},
 
     SCPI_CHOICE_LIST_END
 };

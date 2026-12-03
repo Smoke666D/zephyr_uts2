@@ -95,9 +95,8 @@ static void process_dma_samples(void)
     float r1 = (float)r1_resistor_ch[0];
     float r2 =  (float)r2_resistor_ch[0];
     float pc0_f = pc0_mv * ((r1 + r2) / r2)/1000.0; 
-    r1 =  (float)r1_resistor_ch[1];
-    r2 =  (float)r2_resistor_ch[1];
-    float pc1_f = pc1_mv * ((r1 + r2) / r2)/1000.0; 
+
+    float pc1_f = pc1_mv /1000.0; 
 
     adc_msg msg;
 

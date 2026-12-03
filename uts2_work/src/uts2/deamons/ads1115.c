@@ -117,7 +117,8 @@ static void _ads_work_handler(struct k_work *_work)
     }
     else 
     {
-        current_snapshot.value[current_channel] = voltage_mv;
+        
+        current_snapshot.value[current_channel] = voltage_mv/1000.0;
     }       
 
     zbus_chan_pub(&ads_channel, &current_snapshot, K_NO_WAIT);
