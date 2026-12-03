@@ -156,7 +156,7 @@ ZBUS_LISTENER_DEFINE(lin2_rx_listener, _lin2_rx_listener_cb);
 ZBUS_LISTENER_DEFINE(lin3_rx_listener, _lin3_rx_listener_cb);
 ZBUS_LISTENER_DEFINE(lin4_rx_listener, _lin4_rx_listener_cb);
 
-static int _spci_fd_can_init(void)
+static int _spci_lin_init(void)
 {
 
     bus_listener_attach(&lin1_rx_listener,LIN1_RX);
@@ -166,4 +166,4 @@ static int _spci_fd_can_init(void)
     return 0;
 }
 
-SYS_INIT(_spci_fd_can_init, SPCI_LIN_INIT_LEVEL, SPCI_LIN_INIT_PRIOR);
+SYS_INIT(_spci_lin_init, SPCI_LIN_INIT_LEVEL, SPCI_LIN_INIT_PRIOR);

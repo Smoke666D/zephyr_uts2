@@ -172,10 +172,9 @@ static const scpi_command_t scpi_commands[] =
     // Бинарный режим (сырые байты через пробел)
   //  { .pattern = "UART:TRANsmit:HEX",       .callback = cmd_uart_transmit_hex      },
   //  { .pattern = "UART:RECEive:HEX?",       .callback = cmd_uart_receive_hex_q     },
-    { .pattern = "UART:COUNt?",             .callback = cmd_uart_count_q,          },
-    { .pattern = "UART:CLEar",              .callback = cmd_uart_clear,            },
-    //{ .pattern = "UART:TRANsceiver:MODE",              .callback = cmd_uart_mode,            },
-    //{ .pattern = "UART:TRANsceiver:MODE?",              .callback = cmd_uart_mode_q,            },
+    { .pattern = "UART:COUNt?",             .callback = cmd_uart_count_q,             },
+    { .pattern = "UART:CLEar",              .callback = cmd_uart_clear,               },
+
     SCPI_CMD_LIST_END
 };
 

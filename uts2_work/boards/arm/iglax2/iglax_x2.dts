@@ -243,7 +243,12 @@ zephyr_udc0: &usbotg_fs {
 	status = "okay";
 };
 
-
+&usart6_rx_pc7 {
+    bias-pull-up;
+};
+&uart5_rx_pd2 {
+    bias-pull-up;
+};
 
 &pinctrl {
 	quadspi_clk_pb1: quadspi_clk_pb1 {

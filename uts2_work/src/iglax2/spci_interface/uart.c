@@ -8,7 +8,7 @@
 #include <zephyr/kernel.h>
 #include "system_define.h"
 
-#define UART_CH_COUNT      2
+
 #define UART_RX_BUF_SIZE   100
 
 K_MSGQ_DEFINE(lin1_rx_msgq, sizeof(uint8_t), UART_RX_BUF_SIZE, 4);
@@ -16,16 +16,16 @@ K_MSGQ_DEFINE(lin2_rx_msgq, sizeof(uint8_t), UART_RX_BUF_SIZE, 4);
 
 
 
+SYSTEM_BUS_ID lin_ch[] = { LIN1_TX,LIN2_TX};
+
+
+#define UART_CH_COUNT  ARRAY_SIZE(lin_ch)
+
 static struct k_msgq *const lin_rx_queues[UART_CH_COUNT] = 
 {
     &lin1_rx_msgq, 
     &lin2_rx_msgq, 
-
 };
-
-SYSTEM_BUS_ID state_ch[UART_CH_COUNT] = { LIN1_TX,LIN2_TX};
-
-
 
 /* ========================================================================= */
 /* 2. ПЕРЕДАЧА: UART:TRANsmit <1..4>, "<data>"                               */
@@ -50,7 +50,7 @@ scpi_result_t cmd_uart_transmit(scpi_t *context)
     // Побайтовая отправка в аппаратный FIFO UART
     for (size_t i = 0; i < len; i++)
     {
-        SYSTEM_BUS_SET_P(state_ch[ch-1],&data_str[i]);
+        SYSTEM_BUS_SET_P(lin_ch[ch-1],&data_str[i]);
     }
 
     return SCPI_RES_OK;
@@ -87,6 +87,36 @@ scpi_result_t cmd_uart_receive_q(scpi_t *context)
 }
 
 
+/* ========================================================================= */
+/* 4. СЧЕТЧИК И ОЧИСТКА БУФЕРА: UART:COUNt? и UART:CLEar                    */
+/* ========================================================================= */
+scpi_result_t cmd_uart_count_q(scpi_t *context)
+{
+    int32_t ch;
+    if (!SCPI_ParamInt32(context, &ch, TRUE)) return SCPI_RES_ERR;
+    if (ch < 1 || ch > UART_CH_COUNT) {
+        SCPI_ErrorPush(context, SCPI_ERROR_DATA_OUT_OF_RANGE);
+        return SCPI_RES_ERR;
+    }
+
+    uint32_t count = k_msgq_num_used_get(lin_rx_queues[ch -1]);
+    SCPI_ResultUInt32(context, count);
+    return SCPI_RES_OK;
+}
+
+scpi_result_t cmd_uart_clear(scpi_t *context)
+{
+    int32_t ch;
+    if (!SCPI_ParamInt32(context, &ch, TRUE)) return SCPI_RES_ERR;
+    if (ch < 1 || ch > UART_CH_COUNT) 
+    {
+        SCPI_ErrorPush(context, SCPI_ERROR_DATA_OUT_OF_RANGE);
+        return SCPI_RES_ERR;
+    }
+    k_msgq_purge(lin_rx_queues[ch -1]);
+    
+    return SCPI_RES_OK;
+}
 
 static void _lin1_rx_listener_cb(const struct zbus_channel *_chan)
 {
@@ -102,12 +132,10 @@ static void _lin2_rx_listener_cb(const struct zbus_channel *_chan)
     k_msgq_put(&lin2_rx_msgq,&_msg,K_NO_WAIT);
 }
 
-
 ZBUS_LISTENER_DEFINE(lin1_rx_listener, _lin1_rx_listener_cb);
 ZBUS_LISTENER_DEFINE(lin2_rx_listener, _lin2_rx_listener_cb);
 
-
-static int _spci_fd_can_init(void)
+static int _spci_lin_init(void)
 {
 
     bus_listener_attach(&lin1_rx_listener,LIN1_RX);
@@ -116,4 +144,4 @@ static int _spci_fd_can_init(void)
     return 0;
 }
 
-SYS_INIT(_spci_fd_can_init, SPCI_LIN_INIT_LEVEL, SPCI_LIN_INIT_PRIOR);
+SYS_INIT(_spci_lin_init, SPCI_LIN_INIT_LEVEL, SPCI_LIN_INIT_PRIOR);

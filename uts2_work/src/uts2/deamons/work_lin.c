@@ -191,7 +191,6 @@ static void _uart_isr_callback(const struct device *_dev, void *_user_data)
         {
             // Запись байта в аппаратный FIFO передатчика
             uart_fifo_fill(_dev, &byte_to_send, 1);
-            LOG_INF("LIN BYTE SENT");
         } 
         else 
         {
@@ -204,7 +203,6 @@ static void _uart_isr_callback(const struct device *_dev, void *_user_data)
     if (uart_irq_rx_ready(_dev))
     {
         uint8_t received_byte;
-        LOG_INF("LIN BYTE RECEIVED");
 
         int read_bytes = uart_fifo_read(_dev, &received_byte, 1);
         if (read_bytes > 0) 
