@@ -16,7 +16,7 @@ extern "C" {
  **************************************************************************************************/
 
 scpi_result_t cmd_sense_accel_q(scpi_t *context);
-
+scpi_result_t cmd_sense_voltage_q(scpi_t *context);
 
 
 #ifdef __cplusplus

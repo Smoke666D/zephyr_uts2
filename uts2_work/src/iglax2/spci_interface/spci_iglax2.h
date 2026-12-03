@@ -6,3 +6,4 @@
 #include "sense.h"
 #include "input.h"
 #include "can.h"
+#include "sense.h"

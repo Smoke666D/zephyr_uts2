@@ -4,52 +4,73 @@ from drivers.scpi_bench import SCPIBench
 from drivers.target_rtt import TargetRTT
 
 def pytest_addoption(parser):
-    parser.addoption("--scpi-port", action="store", default="COM11", help="USB CDC COM port")
+    """Параметры командной строки для pytest"""
+    parser.addoption("--scpi-port", action="store", default="COM11", help="USB CDC COM port for SCPI bench")
     parser.addoption("--jlink-sn", action="store", default=None, type=int, help="J-Link SN")
-    parser.addoption("--mcu-device", action="store", default="STM32F407VG", help="Target MCU")
+    parser.addoption("--mcu-device", action="store", default="STM32F407VG", help="Target MCU name for J-Link")
+    parser.addoption("--hil-debug", action="store_true", default=False, help="Enable verbose traffic logging (SCPI & RTT)")
 
 @pytest.fixture(scope="session")
 def bench(request):
     """Фикстура для SCPI стенда"""
     port = request.config.getoption("--scpi-port")
-    instrument = SCPIBench(port=port)
+    debug_mode = request.config.getoption("--hil-debug")
+    instrument = SCPIBench(port=port, debug=debug_mode)
     yield instrument
     instrument.close()
 
 @pytest.fixture(scope="session")
 def target(request, bench):
-    """
-    Фикстура тестового узла по RTT.
-    Зависит от 'bench', чтобы сначала подать питание и включить JTAG,
-    а уже потом пытаться подключиться через J-Link.
-    """
-    print("[HIL] Подготовка стенда: подаем питание и включаем JTAG...")
+    """Фикстура целевого узла по RTT"""
+    debug_mode = request.config.getoption("--hil-debug")
     
-    # 1. Подаем питание на стенд
-    bench.send("OUTP:POW:ALL 1")
-    time.sleep(0.2) 
-    # 2. Включаем JTAG в мультиплексоре
-    bench.send("OUTP:MUX:JTAG 1")
-    time.sleep(0.2)
-    bench.send("OUTP:MUX JTAG_MUX_EN, ON")
-    
-    # Небольшая пауза на инициализацию железа и старт процессора
-    time.sleep(0.2)
-    
-    # 3. Теперь, когда питание и линии активны, инициализируем J-Link / RTT
+    if debug_mode:
+        print("\n[HIL SETUP] Включение питания и JTAG...")
+
+    print("\n[HIL SETUP] Включаем питание тестируемого узла...")
+    assert bench.send_with_opc("OUTP:POW:ALL 1"), "[POWER FAIL] Ошибка включения питания стенда!"
+    print("\n[HIL SETUP] Подключаем SWD к тестируемому узлу...")
+    assert bench.send_with_opc("OUTP:MUX:JTAG 1"), "[MUX FAIL] Ошибка переключения JTAG!"
+    assert bench.send_with_opc("OUTP:MUX JTAG_MUX_EN, ON"), "[MUX FAIL] Ошибка включения JTAG_MUX_EN!"
+
+    time.sleep(0.3)
+
+    # Проверка контрольных напряжений
+    print("\n[HIL SETUP] Напряжения на теструемом узле...")
+    volt_str = bench.query("SENSe:VOLTage? AIN_AVsense2, AIN_AVsense3, AIN_AVsense4")
+    try:
+        voltages = [float(v.strip()) for v in volt_str.split(",")]
+        assert len(voltages) == 3, f"Ожидалось 3 канала напряжений, пришло: '{volt_str}'"
+        v2, v3, v4 = voltages
+
+       
+        print(f"  [VOLTAGES] AVsense2={v2:.3f}V, AVsense3={v3:.3f}V, AVsense4={v4:.3f}V")
+
+        assert 5.0 <= v2 <= 5.2, f"[POWER FAIL] AIN_AVsense2 ({v2:.3f}В) вне нормы [5.0 .. 5.2 В]!"
+        assert 3.9 <= v3 <= 4.0, f"[POWER FAIL] AIN_AVsense3 ({v3:.3f}В) вне нормы [3.9 .. 4.0 В]!"
+        assert 3.3 <= v4 <= 3.4, f"[POWER FAIL] AIN_AVsense4 ({v4:.3f}В) вне нормы [3.3 .. 3.4 В]!"
+
+    except ValueError as e:
+        pytest.fail(f"[POWER FAIL] Ошибка вольтметра '{volt_str}': {e}")
+
+    print("\n[HIL SETUP] Питание тестуемого узла в норме!")
+    time.sleep(1.5) # Загрузка Zephyr OS
+
     sn = request.config.getoption("--jlink-sn")
     mcu = request.config.getoption("--mcu-device")
-    
-    print(f"[HIL] Подключение к целевому узлу по J-Link (MCU: {mcu})...")
-    node = TargetRTT(serial_no=sn, target_device=mcu)
-    
+    node = TargetRTT(serial_no=sn, target_device=mcu, debug=debug_mode)
+
+    node.send_cmd("")
+    time.sleep(0.3)
+    node.read_output()
+
     yield node
-    
-    # Teardown после всех тестов: можно выключить питание
+
+    # Teardown
     try:
-        bench.send("OUTP:POW:ALL 0")
-        bench.send("OUTP:MUX:JTAG 0")
+        bench.send_with_opc("OUTP:POW:ALL 0")
+        bench.send_with_opc("OUTP:MUX:JTAG 0")
     except:
         pass
-    
+
     node.close()

@@ -106,8 +106,6 @@ static void process_dma_samples(void)
 
    zbus_chan_pub(&adc_data, &msg, K_NO_WAIT);
 
-	LOG_INF("DMA ADC: PC0=%f mV (%u), PC1=%f mV (%u), VDDA=%d mV",
-		pc0_f, raw_pc0, pc1_f, raw_pc1, vdda_mv);
 }
 
 /* Вызывается ядром автоматически, когда прерывание DMA взводит adc_async_sig */
@@ -171,20 +169,11 @@ static int app_adc_sys_init(void)
 		return -ENODEV;
 	}
 
-	err = adc_channel_setup(adc_dev, &ch10_cfg);
-	if (err < 0) 
-    {
-		return err;
-	}
-
-	err = adc_channel_setup(adc_dev, &ch11_cfg);
-	if (err < 0) 
-    {
-		return err;
-	}
-
-	err = adc_channel_setup(adc_dev, &ch17_cfg);
-	if (err < 0) 
+	if (false
+        || (err = adc_channel_setup(adc_dev, &ch10_cfg)) < 0 
+        || (err = adc_channel_setup(adc_dev, &ch11_cfg)) < 0
+        || (err = adc_channel_setup(adc_dev, &ch17_cfg)) < 0
+    )
     {
 		return err;
 	}
