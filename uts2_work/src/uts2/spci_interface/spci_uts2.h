@@ -8,3 +8,4 @@
 #include "common.h"
 #include "monitor.h"
 #include "uart_lin.h"
+#include "spci_template.h"

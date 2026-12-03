@@ -3,9 +3,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdlib.h>
-#include "output.h"
 #include "scpi/ieee488.h"
-
+#include "spci_uts2.h"
 #include <zephyr/kernel.h>
 #include <zephyr/sys/util.h>
 #include "system_bus_model.h"

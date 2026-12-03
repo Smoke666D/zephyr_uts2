@@ -22,6 +22,8 @@
  **************************************************************************************************/
 #include "scpi/scpi.h"
 #include "scpi/error.h"
+#include "spci_uts2.h"
+
 
 #ifdef __cplusplus
 extern "C" {

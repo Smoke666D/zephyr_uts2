@@ -248,25 +248,10 @@ scpi_result_t cmd_output_lin_gnd(scpi_t *_context)
  */
 scpi_result_t cmd_output_lin_gnd_q(scpi_t *_context)
 {
-    int32_t channel;
-    uint32_t val = 0;
 
-    // Если указан конкретный канал (например: OUTP:LIN:GND? LIN1)
-    if (SCPI_ParamChoice(_context, lin_pd_channel_choices, &channel, FALSE))
-    {
-        SYSTEM_BUS_GET(channel, &val);
-        SCPI_ResultBool(_context, val == 1);
-    } 
-    else 
-    {
-        // Если без параметров (OUTP:LIN:GND?) -> отдаем все 4 канала через запятую
-        for (int i = 0; i < ARRAY_SIZE(lin_pd_channel_choices) - 1; i++) 
-        {
-            SYSTEM_BUS_GET(lin_pd_channel_choices[i].tag, &val);
-            SCPI_ResultBool(_context, val == 1);
-        }
-    }
-    return SCPI_RES_OK;
+    return get_bool_ch_data_q(_context, 
+                            lin_pd_channel_choices, 
+                            ARRAY_SIZE(lin_pd_channel_choices));
 }
 
 /**

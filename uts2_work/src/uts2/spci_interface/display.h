@@ -21,6 +21,7 @@
  *                                         INCLUDED FILES
  **************************************************************************************************/
 #include "scpi/scpi.h"
+#include "spci_uts2.h"
 
 #ifdef __cplusplus
 extern "C" {

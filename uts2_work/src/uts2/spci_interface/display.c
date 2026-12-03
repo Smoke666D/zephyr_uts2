@@ -92,20 +92,7 @@ scpi_result_t cmd_disp_led_state(scpi_t *_context)
  */
 scpi_result_t cmd_disp_led_state_q(scpi_t *_context)
 {
-    int32_t target;
-    bool val = false;
-
-    // Чтение параметра запроса: имя целевого индикатора
-    if (!SCPI_ParamChoice(_context, led_targets, &target, TRUE)) 
-    {
-        return SCPI_RES_ERR;
-    }
-
-    SYSTEM_BUS_GET(target, &val);
-
-    // Возврат текущего состояния (1 или 0)
-    SCPI_ResultBool(_context, val);
-    return SCPI_RES_OK;
+    return get_bool_ch_data_q(_context, led_targets, ARRAY_SIZE(led_targets));
 }
 
 /**
