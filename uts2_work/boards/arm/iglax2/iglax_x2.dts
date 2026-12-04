@@ -101,7 +101,7 @@
 			gpios = <&gpioe 2 GPIO_ACTIVE_HIGH>;
 		};
 		lin_break: lin_break {
-			gpios = <&gpioe 3 GPIO_ACTIVE_HIGH>;
+			gpios = <&gpioe 3 GPIO_ACTIVE_LOW>;
 		};
 		can1_stb: can1_stb {
 			gpios = <&gpiod 4 GPIO_ACTIVE_HIGH>;

@@ -1,0 +1,87 @@
+/**
+ *  @file       output.c
+ *  @headerfile output.h
+ *
+ *  @date       2026.11.10
+ *  @author     Dymov Igor
+ *
+ *  @brief      Обработчики SCPI-команд управления силовыми выходами и мультиплексорами
+ *  @details    Реализует команды установки и запроса состояния каналов питания,
+ *              линий LIN, мультиплексоров JTAG/UART и дискретных выходов DOUT.
+ */
+
+/***************************************************************************************************
+ *                                          INCLUDED FILES
+ **************************************************************************************************/
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdlib.h>
+
+#include <zephyr/kernel.h>
+#include <zephyr/sys/util.h>
+#include "scpi_func.h"
+#include "scpi/ieee488.h"
+#include "system_bus_model.h"
+
+/***************************************************************************************************
+ *                                           DEFINITIONS
+ **************************************************************************************************/
+
+
+/***************************************************************************************************
+ *                                          PRIVATE TYPES
+ **************************************************************************************************/
+
+/***************************************************************************************************
+ *                                   PRIVATE FUNCTION PROTOTYPES
+ **************************************************************************************************/
+
+/***************************************************************************************************
+ *                                           PRIVATE DATA
+ **************************************************************************************************/
+
+
+scpi_result_t cmd_bool_ch_state_async(scpi_t *_context, const scpi_choice_def_t * choices) 
+{
+    scpi_bool_t state;
+    int32_t channel;
+
+    // Считываем 1-й параметр: имя канала
+    if (!SCPI_ParamChoice(_context, choices, &channel, TRUE)) 
+    {
+        return SCPI_RES_ERR;
+    }
+
+    // Считываем 2-й параметр: состояние (ON/OFF/1/0)
+    if (!SCPI_ParamBool(_context, &state, TRUE)) 
+    {
+        return SCPI_RES_ERR;
+    }
+       
+    SERVER_CH_SET_ASYC(channel, (bool)state);
+
+    return SCPI_RES_OK;
+}
+
+
+
+scpi_result_t cmd_bool_ch_state_q(scpi_t *_context, const scpi_choice_def_t * choices, uint32_t choices_cnt ) 
+{
+    int32_t channel;
+    bool val = false;
+
+    if (SCPI_ParamChoice(_context, choices, &channel, FALSE)) 
+    {    
+        SYSTEM_BUS_GET(channel, &val);
+        SCPI_ResultBool(_context, val);   
+    }
+    else 
+    {
+        for (int i = 0; i < choices_cnt ; i++) 
+        {        
+            SYSTEM_BUS_GET(choices[i].tag, &val);
+            SCPI_ResultBool(_context, val);
+        }
+    }    
+    return SCPI_RES_OK;
+}
