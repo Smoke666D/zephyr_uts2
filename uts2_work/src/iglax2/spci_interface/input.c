@@ -1,8 +1,8 @@
 #include <zephyr/kernel.h>
 #include "scpi/scpi.h"
 #include "system_bus_model.h"
+#include "scpi_func.h"
 
-#define DIN_CH_COUNT 4
 
 /* Словарь имен каналов для парсера SCPI */
 static const scpi_choice_def_t din_channel_choices[] = {
@@ -26,30 +26,7 @@ static const scpi_choice_def_t din_pup_choices[] = {
 /* ========================================================================= */
 scpi_result_t cmd_input_din_state_q(scpi_t *context)
 {
-    int32_t ch_idx;
-    bool val;
-
-    // 1. Запрос конкретного входа: INP:DIN? IN_IGN
-    if (SCPI_ParamChoice(context, din_channel_choices, &ch_idx, FALSE)) {
-        if (SYSTEM_BUS_GET(ch_idx, &val) != 0) {
-            SCPI_ErrorPush(context, SCPI_ERROR_EXECUTION_ERROR); // -200
-            return SCPI_RES_ERR;
-        }
-        SCPI_ResultBool(context, val);
-    } 
-    // 2. Запрос всех 4-х входов: INP:DIN?
-    else {
-        for (int i = 0; i < ARRAY_SIZE(din_channel_choices) -1 ; i++) {
-            if (SYSTEM_BUS_GET(din_channel_choices[i].tag, &val) != 0) 
-            {
-                SCPI_ErrorPush(context, SCPI_ERROR_EXECUTION_ERROR);
-                return SCPI_RES_ERR;
-            }
-            SCPI_ResultBool(context, val);
-        }
-    }
-
-    return SCPI_RES_OK;
+    return cmd_bool_ch_state_q(context, din_channel_choices, ARRAY_SIZE(din_channel_choices));
 }
 
 
@@ -94,22 +71,7 @@ scpi_result_t cmd_input_din_filter(scpi_t *context)
 /* ========================================================================= */
 scpi_result_t cmd_input_din_pullup(scpi_t *context)
 {
-    int32_t ch_idx;
-    scpi_bool_t state;
-
-    // 1. Читаем имя канала (IN_GREAY, IN_IGN, IN3, IN4)
-    if (!SCPI_ParamChoice(context, din_pup_choices, &ch_idx, TRUE)) {
-        return SCPI_RES_ERR;
-    }
-
-    // 2. Читаем желаемое состояние подтяжки (0/1/OFF/ON)
-    if (!SCPI_ParamBool(context, &state, TRUE)) {
-        return SCPI_RES_ERR;
-    }   
-
-    SERVER_CH_SET_ASYC(ch_idx, (bool)state);
-
-    return SCPI_RES_OK;
+    return cmd_bool_ch_state_async(context, din_pup_choices);
 }
 
 /* ========================================================================= */
@@ -117,26 +79,5 @@ scpi_result_t cmd_input_din_pullup(scpi_t *context)
 /* ========================================================================= */
 scpi_result_t cmd_input_din_pullup_q(scpi_t *context)
 {
-    
-      int32_t channel;
-    bool val = false;
-
-    if (SCPI_ParamChoice(context, din_pup_choices, &channel, FALSE)) 
-    {    
-        SYSTEM_BUS_GET(channel, &val);
-        SCPI_ResultBool(context, val);   
-    }
-    else 
-    {
-        for (int i = 0; i < ARRAY_SIZE(din_pup_choices) - 1; i++) 
-        {        
-            SYSTEM_BUS_GET(din_pup_choices[i].tag, &val);
-            SCPI_ResultBool(context, val);
-        }
-    }    
-    return SCPI_RES_OK;
-
-    
-
-    
+    return cmd_bool_ch_state_q(context, din_pup_choices, ARRAY_SIZE(din_pup_choices));   
 }

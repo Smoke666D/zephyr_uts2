@@ -14,7 +14,7 @@ extern "C" {
  **************************************************************************************************/
 
 scpi_result_t cmd_bool_ch_state_async(scpi_t *_context, const scpi_choice_def_t * choices);
-scpi_result_t cmd_bool_ch_state_q(scpi_t *_context, const scpi_choice_def_t * choices, uint32_t choices_cnt ) ;
+scpi_result_t cmd_bool_ch_state_q(scpi_t *_context, const scpi_choice_def_t * choices, uint32_t choices_array_size ) ;
 
 
 

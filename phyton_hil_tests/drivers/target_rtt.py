@@ -43,3 +43,11 @@ class TargetRTT:
             self.log("J-Link connection closed.")
         except:
             pass
+      
+    def clear_buffer(self, channel: int = 0):
+        """Очищает буфер RTT, вычитывая из него все данные до пустоты"""
+        # Читаем до тех пор, пока не получим пустой ответ
+        while True:
+            data = self.jlink.rtt_read(channel, 1024)
+            if not data:
+                break

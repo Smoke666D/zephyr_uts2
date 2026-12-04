@@ -64,8 +64,11 @@ scpi_result_t cmd_bool_ch_state_async(scpi_t *_context, const scpi_choice_def_t 
 }
 
 
+/* choices_array_size  - ARRAY_SIZE(choices). Поскольку scpi_choice_def_t содержит маркер SCPI_CHOICE_LIST_END, 
+то размер массива на 1 больше чем реальное кол-во каналов. Внутри функции он уменьшается на 1
+*/
 
-scpi_result_t cmd_bool_ch_state_q(scpi_t *_context, const scpi_choice_def_t * choices, uint32_t choices_cnt ) 
+scpi_result_t cmd_bool_ch_state_q(scpi_t *_context, const scpi_choice_def_t * choices, uint32_t choices_array_size ) 
 {
     int32_t channel;
     bool val = false;
@@ -77,7 +80,7 @@ scpi_result_t cmd_bool_ch_state_q(scpi_t *_context, const scpi_choice_def_t * ch
     }
     else 
     {
-        for (int i = 0; i < choices_cnt ; i++) 
+        for (int i = 0; i < choices_array_size - 1 ; i++) 
         {        
             SYSTEM_BUS_GET(choices[i].tag, &val);
             SCPI_ResultBool(_context, val);
