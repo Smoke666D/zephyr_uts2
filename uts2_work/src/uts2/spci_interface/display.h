@@ -22,6 +22,8 @@
  **************************************************************************************************/
 #include "scpi/scpi.h"
 #include "spci_uts2.h"
+#include "scpi_func.h"
+
 
 #ifdef __cplusplus
 extern "C" {

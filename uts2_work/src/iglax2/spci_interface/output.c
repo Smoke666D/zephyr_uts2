@@ -21,8 +21,7 @@
 #include <zephyr/sys/util.h>
 
 #include "output.h"
-#include "scpi/ieee488.h"
-#include "system_bus_model.h"
+
 
 /***************************************************************************************************
  *                                           DEFINITIONS
@@ -66,47 +65,26 @@ static const scpi_choice_def_t out_channel_choices[] =
     SCPI_CHOICE_LIST_END
 };
 
-
-
-
-
 /***************************************************************************************************
  *                                        PUBLIC FUNCTIONS
  **************************************************************************************************/
 
 /**
  *  @brief      SCPI-команда установки состояния канала питания
- *  @details    Устанавливает логическое состояние выбранного силового канала.
+ *  @details    Устанавливает логическое состояние выбранного выхода из контекста SCPI
  *
  *  @param      _context - Указатель на контекст парсера SCPI
  *
  *  @return     scpi_result_t - SCPI_RES_OK при успехе, SCPI_RES_ERR при ошибке
  */
 scpi_result_t cmd_output_state(scpi_t *_context) 
-{
-    scpi_bool_t state;
-    int32_t channel;
-
-    // Считываем 1-й параметр: имя канала
-    if (!SCPI_ParamChoice(_context, out_channel_choices, &channel, TRUE)) 
-    {
-        return SCPI_RES_ERR;
-    }
-
-    // Считываем 2-й параметр: состояние (ON/OFF/1/0)
-    if (!SCPI_ParamBool(_context, &state, TRUE)) 
-    {
-        return SCPI_RES_ERR;
-    }
-       
-    SERVER_CH_SET_ASYC(channel, (bool)state);
-
-    return SCPI_RES_OK;
+{    
+    return cmd_bool_ch_state_async(_context, out_channel_choices);
 }
 
 /**
  *  @brief      SCPI-запрос состояния канала питания
- *  @details    Возвращает состояние указанного канала или всех каналов питания.
+ *  @details    Выводит состояние указанных каналов или всех выходов в контекст SCPI
  *
  *  @param      _context - Указатель на контекст парсера SCPI
  *
@@ -114,23 +92,7 @@ scpi_result_t cmd_output_state(scpi_t *_context)
  */
 scpi_result_t cmd_output_state_q(scpi_t *_context) 
 {
-    int32_t channel;
-    bool val = false;
-
-    if (SCPI_ParamChoice(_context, out_channel_choices, &channel, FALSE)) 
-    {    
-        SYSTEM_BUS_GET(channel, &val);
-        SCPI_ResultBool(_context, val);   
-    }
-    else 
-    {
-        for (int i = 0; i < ARRAY_SIZE(out_channel_choices) - 1; i++) 
-        {        
-            SYSTEM_BUS_GET(out_channel_choices[i].tag, &val);
-            SCPI_ResultBool(_context, val);
-        }
-    }    
-    return SCPI_RES_OK;
+    return cmd_bool_ch_state_q(_context,out_channel_choices,   ARRAY_SIZE(out_channel_choices));
 }
 
 

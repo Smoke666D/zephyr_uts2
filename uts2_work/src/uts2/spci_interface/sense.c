@@ -296,7 +296,7 @@ const scpi_choice_def_t adc_channel_choices[] = {
 
 scpi_result_t cmd_sense_voltage_q(scpi_t *context)
 {
-    return get_float_ch_data_q(context, adc_channel_choices, ARRAY_SIZE(adc_channel_choices) -1);
+    return cmd_float_ch_state_q(context, adc_channel_choices, ARRAY_SIZE(adc_channel_choices));
 }
 
 /* 8 датчиков мониторинга питания */
@@ -427,24 +427,7 @@ scpi_result_t cmd_sense_power_q(scpi_t *context)
 /* ========================================================================= */
 scpi_result_t cmd_sense_power_voltage_q(scpi_t *context)
 {
-    int32_t sensor_idx;
-    float volt_val;
-    int count = 0;
-
-    while (SCPI_ParamChoice(context, pmon_sensor_choices, &sensor_idx, FALSE)) {
-        SYSTEM_BUS_GET(pmon_map[sensor_idx].voltage_id, &volt_val);
-        SCPI_ResultFloat(context, volt_val);
-        count++;
-    }
-
-    if (count == 0) {
-        for (int i = 0; i < PMON_COUNT; i++) {
-            SYSTEM_BUS_GET(pmon_map[i].voltage_id, &volt_val);
-            SCPI_ResultFloat(context, volt_val);
-        }
-    }
-
-    return SCPI_RES_OK;
+    cmd_float_ch_state_q(context, pmon_sensor_choices,ARRAY_SIZE(pmon_sensor_choices));
 }
 
 /* ========================================================================= */

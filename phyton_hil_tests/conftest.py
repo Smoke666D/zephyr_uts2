@@ -3,6 +3,17 @@ import pytest
 from drivers.scpi_bench import SCPIBench
 from drivers.target_rtt import TargetRTT
 
+
+def clear_buffer(self, channel: int = 0):
+        """Очищает буфер RTT, вычитывая из него все данные до пустоты"""
+        # Читаем до тех пор, пока не получим пустой ответ
+        while True:
+            # Читаем небольшими порциями
+            data = self.jlink.rtt_read(channel, 1024)
+            # Если данных нет, значит буфер пуст
+            if not data:
+                break
+
 def pytest_addoption(parser):
     """Параметры командной строки для pytest"""
     parser.addoption("--scpi-port", action="store", default="COM11", help="USB CDC COM port for SCPI bench")
@@ -33,7 +44,7 @@ def target(request, bench):
     assert bench.send_with_opc("OUTP:MUX:JTAG 1"), "[MUX FAIL] Ошибка переключения JTAG!"
     assert bench.send_with_opc("OUTP:MUX JTAG_MUX_EN, ON"), "[MUX FAIL] Ошибка включения JTAG_MUX_EN!"
 
-    time.sleep(0.3)
+    time.sleep(0.9)
 
     # Проверка контрольных напряжений
     print("\n[HIL SETUP] Напряжения на теструемом узле...")
@@ -60,10 +71,19 @@ def target(request, bench):
     mcu = request.config.getoption("--mcu-device")
     node = TargetRTT(serial_no=sn, target_device=mcu, debug=debug_mode)
 
-    node.send_cmd("")
-    time.sleep(0.3)
-    node.read_output()
+    print("[HIL SETUP] Очистка RTT буфера от логов загрузки...")
+    node.clear_buffer()
 
+    node.send_cmd("")
+    time.sleep(1.3)
+    node.read_output()
+    
+    node.read_output()
+    
+    bench.send("OUTP:DOUT 1, IN; DOUT 2, IN; DOUT 3, IN; DOUT 4, IN; DOUT 5, IN; DOUT 6, IN")                
+    bench.send("OUTP:DOUT 7, IN; DOUT 8, IN; DOUT 9, IN; DOUT 10, IN; DOUT 11, IN; DOUT 12, IN") 
+    bench.send("OUTP:DOUT 13, IN; DOUT 14, IN; DOUT 15, IN; DOUT 16, IN")           
+    
     yield node
 
     # Teardown

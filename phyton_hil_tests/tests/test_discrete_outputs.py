@@ -23,7 +23,10 @@ class TestDiscreteOutputs:
         time.sleep(0.1)
         target.send_cmd("OUTPut:OD LIN_SLEEP, ON; OD CAN1_STB, ON; OD CAN2_STB, ON; OD CAN3_STB, ON;")
         yield
-                        
+                
+        bench.send("OUTP:DOUT 1, IN; DOUT 2, IN; DOUT 3, IN; DOUT 4, IN; DOUT 5, IN; DOUT 6, IN")                
+        bench.send("OUTP:DOUT 7, IN; DOUT 8, IN; DOUT 9, IN; DOUT 10, IN; DOUT 11, IN; DOUT 12, IN") 
+        bench.send("OUTP:DOUT 13, IN; DOUT 14, IN; DOUT 15, IN; DOUT 16, IN")           
 
     @allure.step("Шаг 1. Проверка исходного состояния (все LOW, все OFF)")
     def test_step1_baseline(self, bench, target):
@@ -112,4 +115,45 @@ class TestDiscreteOutputs:
                 v_restored = float(bench.query(f"SENSe:VOLTage? AIN_AO{ch}"))
                 assert v_restored > 11.0, f"Напряжение на AIN_AO{ch} не восстановилось после выключения OD: {v_restored}В"            
                 
-    
+    @allure.step("Шаг 4. Тест силового выхода (OUT_P)")
+    def test_step4_power_output_test(self, bench, target):
+        try:
+            with allure.step("4.1 Подготовка: IN-режим и включение OUT_P на DUT"):
+                target.send_cmd("OUTPut:OD OD7, OFF; OD OD8, OFF; OD OD9, OFF; OD OD10, OFF; OD OD11, OFF; OD LIN_BREAK, ON;")
+                target.send_cmd("OUTPut:OD OD1, OFF; OD OD2, OFF; OD OD3, OFF; OD OD4, OFF; OD OD5, OFF, OD OD6, OFF")
+                bench.send("OUTP:DOUT 1, IN; DOUT 2, IN; DOUT 3, IN; DOUT 4, IN; DOUT 5, IN; DOUT 6, IN")                
+                bench.send("OUTP:DOUT 7, IN; DOUT 8, IN; DOUT 9, IN; DOUT 10, IN; DOUT 11, IN; DOUT 12, IN") 
+                bench.send("OUTP:DOUT 13, IN; DOUT 14, IN; DOUT 15, IN; DOUT 16, IN")   
+                target.send_cmd("OUTPut:OD OUT_P, ON")
+                time.sleep(0.3)
+
+            with allure.step("4.2 Проверка напряжения (холостой ход) и утечки"):
+                # Считываем напряжения
+                v17 = float(bench.query("SENSe:VOLTage? AIN_AO17"))
+                v18 = float(bench.query("SENSe:VOLTage? AIN_AO18"))
+                # Считываем ток
+                curr = float(bench.query("SENS:CURR? BRD_LOW"))
+                
+                assert v17 > 10.0, f"AIN_AO17: ожидалось > 10В, получено {v17:.3f}В"
+                assert v18 > 10.0, f"AIN_AO18: ожидалось > 10В, получено {v18:.3f}В"
+                assert curr < 0.002, f"Ток BRD_LOW: ожидалось < 2мА, получено {curr*1000:.3f}мА"
+
+            with allure.step("4.3 Подача нагрузки (LOW) и проверка тока > 0.4А"):
+                bench.send("OUTP:DOUT 17, LOW; DOUT 18, LOW")
+                time.sleep(0.3)
+                
+                v17 = float(bench.query("SENSe:VOLTage? AIN_AO17"))
+                v18 = float(bench.query("SENSe:VOLTage? AIN_AO18"))
+                curr = float(bench.query("SENS:CURR? BRD_LOW"))
+                
+                assert v17 < 1.0, f"AIN_AO17: ожидалось < 1В под нагрузкой, получено {v17:.3f}В"
+                assert v18 < 1.0, f"AIN_AO18: ожидалось < 1В под нагрузкой, получено {v18:.3f}В"
+                assert curr > 0.4, f"Ток BRD_LOW: ожидалось > 0.4А, получено {curr:.3f}А"
+
+        finally:
+            # Этот блок выполнится гарантированно, даже если assert упадет
+            with allure.step("4.4 Сброс состояния (Очистка)"):
+                bench.send("OUTP:DOUT 17, IN; DOUT 18, IN")
+                target.send_cmd("OUTPut:OD OUT_P, OFF")
+                time.sleep(0.2)
+                print("\n[CLEANUP] Силовой выход сброшен в безопасное состояние.")

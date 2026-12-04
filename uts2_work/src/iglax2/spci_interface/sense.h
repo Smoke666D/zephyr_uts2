@@ -6,6 +6,7 @@
 
 #include "scpi/scpi.h"
 #include "scpi/error.h"
+#include "scpi_func.h"
 
 #ifdef __cplusplus
 extern "C" {

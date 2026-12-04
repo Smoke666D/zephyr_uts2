@@ -120,24 +120,7 @@ static const char *const dout_state_names[] =
  */
 scpi_result_t cmd_output_state(scpi_t *_context) 
 {
-    scpi_bool_t state;
-    int32_t channel;
-
-    // Считываем 1-й параметр: имя канала
-    if (!SCPI_ParamChoice(_context, power_channel_choices, &channel, TRUE)) 
-    {
-        return SCPI_RES_ERR;
-    }
-
-    // Считываем 2-й параметр: состояние (ON/OFF/1/0)
-    if (!SCPI_ParamBool(_context, &state, TRUE)) 
-    {
-        return SCPI_RES_ERR;
-    }
-       
-    SERVER_CH_SET_ASYC(channel, (bool)state);
-
-    return SCPI_RES_OK;
+    return cmd_bool_ch_state_async(_context, power_channel_choices);
 }
 
 /**
@@ -150,23 +133,7 @@ scpi_result_t cmd_output_state(scpi_t *_context)
  */
 scpi_result_t cmd_output_state_q(scpi_t *_context) 
 {
-    int32_t channel;
-    bool val = false;
-
-    if (SCPI_ParamChoice(_context, power_channel_choices, &channel, TRUE)) 
-    {    
-        SYSTEM_BUS_GET(channel, &val);
-        SCPI_ResultBool(_context, val);   
-    }
-    else 
-    {
-        for (int i = 0; i < ARRAY_SIZE(power_channel_choices) - 1; i++) 
-        {        
-            SYSTEM_BUS_GET(power_channel_choices[i].tag, &val);
-            SCPI_ResultBool(_context, val);
-        }
-    }    
-    return SCPI_RES_OK;
+    return cmd_bool_ch_state_q(_context, power_channel_choices,ARRAY_SIZE(power_channel_choices));
 }
 
 /**
@@ -204,38 +171,7 @@ scpi_result_t cmd_output_all(scpi_t *_context)
  */
 scpi_result_t cmd_output_lin_gnd(scpi_t *_context)
 {
-    int32_t channel;
-    scpi_bool_t state;
-
-    if (!SCPI_ParamChoice(_context, lin_pd_channel_choices, &channel, TRUE))
-    {
-        return SCPI_RES_ERR;
-    }
-
-    if (!SCPI_ParamBool(_context, &state, TRUE))
-    {
-        return SCPI_RES_ERR;
-    }
-
-    k_sem_reset(&sem_lin_pb_done);
-
-    SERVER_CH_SET_SYC(
-        channel, 
-        (uint32_t)(state ? 1 : 0), 
-        &sem_lin_pb_done, 
-        &lin_pb_response
-    );
-
-    if (false 
-        || k_sem_take(&sem_lin_pb_done, K_MSEC(100)) != 0
-        || lin_pb_response != 0
-       ) 
-    {
-        SCPI_ErrorPush(_context, SCPI_ERROR_HARDWARE_ERROR);
-        return SCPI_RES_ERR; 
-    }
-    
-    return SCPI_RES_OK;
+    return cmd_bool_ch_state_sync(_context, lin_pd_channel_choices, &sem_lin_pb_done);
 }
 
 /**
@@ -249,7 +185,7 @@ scpi_result_t cmd_output_lin_gnd(scpi_t *_context)
 scpi_result_t cmd_output_lin_gnd_q(scpi_t *_context)
 {
 
-    return get_bool_ch_data_q(_context, 
+    return cmd_bool_ch_state_q(_context, 
                             lin_pd_channel_choices, 
                             ARRAY_SIZE(lin_pd_channel_choices));
 }
@@ -303,25 +239,7 @@ scpi_result_t cmd_output_mux(scpi_t *_context)
  */
 scpi_result_t cmd_output_mux_q(scpi_t *_context)
 {
-    int32_t channel;
-    bool val = false;
-
-    // Если указан конкретный канал (например: OUTP:MUX? JTAG_MUX_EN)
-    if (SCPI_ParamChoice(_context, mux_channel_choices, &channel, FALSE))
-    {
-        SYSTEM_BUS_GET(channel, &val);
-        SCPI_ResultBool(_context, val);
-    } 
-    else 
-    {
-        // Если без параметров -> отдаем все каналы через запятую
-        for (int i = 0; i < ARRAY_SIZE(mux_channel_choices) - 1; i++) 
-        {
-            SYSTEM_BUS_GET(mux_channel_choices[i].tag, &val);
-            SCPI_ResultBool(_context, val);
-        }
-    }
-    return SCPI_RES_OK;
+    return cmd_bool_ch_state_q(_context, mux_channel_choices, ARRAY_SIZE(mux_channel_choices));
 }
 
 /**
