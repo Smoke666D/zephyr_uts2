@@ -70,28 +70,9 @@ static const scpi_choice_def_t adc_channel_choices[] =
  */
 scpi_result_t cmd_sense_accel_q(scpi_t *_context)
 {
-    int32_t axis;
 
-    // Считываем опциональный параметр оси (X, Y, Z)
-    if (SCPI_ParamChoice(_context, accel_axis_choices, &axis, FALSE)) 
-    {    
-        float data = 0.0f;
-
-        SYSTEM_BUS_GET(axis, &data);        
-        SCPI_ResultFloat(_context, data);
-    }
-    else
-    {
-        float val = 0.0f;
-
-        for (int i = 0; i < ARRAY_SIZE(accel_axis_choices) - 1; i++) 
-        {        
-            SYSTEM_BUS_GET(accel_axis_choices[i].tag, &val);
-            SCPI_ResultFloat(_context, val);
-        }
-    }  
-
-    return SCPI_RES_OK;
+    return cmd_float_ch_state_q(_context, accel_axis_choices, ARRAY_SIZE(accel_axis_choices) );
+   
 }
 
 /**
@@ -105,29 +86,7 @@ scpi_result_t cmd_sense_accel_q(scpi_t *_context)
  */
 scpi_result_t cmd_sense_voltage_q(scpi_t *_context)
 {
-    int32_t channel;
-    float volt_val = 0.0f;
-    int count = 0;
-    
-    // 1. Запрос конкретных каналов из списка параметров
-    while (SCPI_ParamChoice(_context, adc_channel_choices, &channel, FALSE)) 
-    {
-        SYSTEM_BUS_GET(channel, &volt_val);        
-        SCPI_ResultFloat(_context, volt_val);
-        count++;
-    }
-
-    // 2. Запрос всех доступных каналов АЦП при отсутствии параметров
-    if (count == 0)
-    {
-        for (int ch = 0; ch < ARRAY_SIZE(adc_channel_choices) - 1; ch++) 
-        {
-            SYSTEM_BUS_GET(adc_channel_choices[ch].tag, &volt_val);                    
-            SCPI_ResultFloat(_context, volt_val);
-        }
-    }
-
-    return SCPI_RES_OK;
+    return cmd_float_ch_state_q(_context, adc_channel_choices, ARRAY_SIZE(adc_channel_choices) ); 
 }
 
 /***************************************************************************************************

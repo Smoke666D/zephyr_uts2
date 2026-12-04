@@ -72,18 +72,45 @@ scpi_result_t cmd_bool_ch_state_q(scpi_t *_context, const scpi_choice_def_t * ch
 {
     int32_t channel;
     bool val = false;
+    int count = 0;
 
-    if (SCPI_ParamChoice(_context, choices, &channel, FALSE)) 
+    while (SCPI_ParamChoice(_context, choices, &channel, FALSE)) 
     {    
         SYSTEM_BUS_GET(channel, &val);
         SCPI_ResultBool(_context, val);   
+        count++;
     }
-    else 
+    if (count == 0)
     {
         for (int i = 0; i < choices_array_size - 1 ; i++) 
         {        
             SYSTEM_BUS_GET(choices[i].tag, &val);
             SCPI_ResultBool(_context, val);
+        }
+    }    
+    return SCPI_RES_OK;
+}
+
+
+scpi_result_t cmd_float_ch_state_q(scpi_t *_context, const scpi_choice_def_t * choices, uint32_t choices_array_size ) 
+{
+    int32_t channel;
+    float val = 0.0f;
+    int count = 0;
+
+    while (SCPI_ParamChoice(_context, choices, &channel, FALSE)) 
+    {    
+        SYSTEM_BUS_GET(channel, &val);
+        SCPI_ResultFloat(_context, val);
+        
+        count++;
+    }
+    if (count == 0)
+    {
+        for (int i = 0; i < choices_array_size - 1 ; i++) 
+        {        
+            SYSTEM_BUS_GET(choices[i].tag, &val);
+            SCPI_ResultFloat(_context, val);
         }
     }    
     return SCPI_RES_OK;

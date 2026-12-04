@@ -61,24 +61,7 @@ static const scpi_choice_def_t led_targets[] =
  */
 scpi_result_t cmd_disp_led_state(scpi_t *_context)
 {
-    int32_t target;
-    scpi_bool_t state;
-
-    // Чтение 1-го параметра: имя целевого индикатора
-    if (!SCPI_ParamChoice(_context, led_targets, &target, TRUE)) 
-    {
-        return SCPI_RES_ERR;
-    }
-
-    // Чтение 2-го параметра: булево состояние (0/1/OFF/ON)
-    if (!SCPI_ParamBool(_context, &state, TRUE)) 
-    {
-        return SCPI_RES_ERR;
-    }
-
-    SERVER_CH_SET_ASYC(target, (bool)state);
-
-    return SCPI_RES_OK;
+    return cmd_bool_ch_state_async(_context, led_targets);
 }
 
 /**
@@ -92,20 +75,7 @@ scpi_result_t cmd_disp_led_state(scpi_t *_context)
  */
 scpi_result_t cmd_disp_led_state_q(scpi_t *_context)
 {
-    int32_t target;
-    bool val = false;
-
-    // Чтение параметра запроса: имя целевого индикатора
-    if (!SCPI_ParamChoice(_context, led_targets, &target, TRUE)) 
-    {
-        return SCPI_RES_ERR;
-    }
-
-    SYSTEM_BUS_GET(target, &val);
-
-    // Возврат текущего состояния (1 или 0)
-    SCPI_ResultBool(_context, val);
-    return SCPI_RES_OK;
+    return cmd_bool_ch_state_q(_context,led_targets,   ARRAY_SIZE(led_targets));
 }
 
 /**
@@ -120,10 +90,10 @@ scpi_result_t cmd_led_reset(scpi_t *_context)
 {    
     ARG_UNUSED(_context);
 
-    SERVER_CH_SET_ASYC(LED1, (bool)false);
-    SERVER_CH_SET_ASYC(LED2, (bool)false);
-    SERVER_CH_SET_ASYC(LED3, (bool)false);
-
+    for (int i = 0; i < ARRAY_SIZE(led_targets)-1; i++)
+    {
+        SERVER_CH_SET_ASYC(led_targets[i].tag, (bool)false);
+    }
     return SCPI_RES_OK;
 }
 
