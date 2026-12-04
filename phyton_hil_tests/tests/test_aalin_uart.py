@@ -72,6 +72,9 @@ class TestLinUart:
         bench.send("*CLS")
         # Очистка буферов (без Assert, просто отправка)
         clear_all_buffers(bench, target)
+        
+        target.send_cmd("OUTPut:OD LIN1_PU, OFF")
+        target.send_cmd("OUTPut:OD LIN2_PU, OFF")
         time.sleep(0.2)
         yield
 

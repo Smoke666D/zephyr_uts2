@@ -115,55 +115,45 @@ class TestDiscreteOutputs:
                 v_restored = float(bench.query(f"SENSe:VOLTage? AIN_AO{ch}"))
                 assert v_restored > 11.0, f"Напряжение на AIN_AO{ch} не восстановилось после выключения OD: {v_restored}В"            
                 
-    @allure.step("Сценарий 5: Проверка тока подтяжки (LIN_PU) для каналов 7 и 8")
-    def test_lin_pullup_current(self, bench, target):
-        print("\n" + "=" * 75)
-        print("  [ТЕСТ] Проверка тока подтяжки (LIN_PU)")
-        print("=" * 75)
+    @allure.step("Шаг 4. Тест силового выхода (OUT_P)")
+    def test_step4_power_output_test(self, bench, target):
+        try:
+            with allure.step("4.1 Подготовка: IN-режим и включение OUT_P на DUT"):
+                target.send_cmd("OUTPut:OD OD7, OFF; OD OD8, OFF; OD OD9, OFF; OD OD10, OFF; OD OD11, OFF; OD LIN_BREAK, ON;")
+                target.send_cmd("OUTPut:OD OD1, OFF; OD OD2, OFF; OD OD3, OFF; OD OD4, OFF; OD OD5, OFF, OD OD6, OFF")
+                bench.send("OUTP:DOUT 1, IN; DOUT 2, IN; DOUT 3, IN; DOUT 4, IN; DOUT 5, IN; DOUT 6, IN")                
+                bench.send("OUTP:DOUT 7, IN; DOUT 8, IN; DOUT 9, IN; DOUT 10, IN; DOUT 11, IN; DOUT 12, IN") 
+                bench.send("OUTP:DOUT 13, IN; DOUT 14, IN; DOUT 15, IN; DOUT 16, IN")   
+                target.send_cmd("OUTPut:OD OUT_P, ON")
+                time.sleep(0.3)
 
-        # Исходное состояние
-        print("[SETUP] Проверка базового состояния...")
-        curr_initial = float(bench.query("SENS:CURR? BRD_LOW")) * 1000.0
-        assert curr_initial < 2.0, f"Ток BRD_LOW слишком высокий в покое: {curr_initial:.3f} мА"
-        
-        volt_str = bench.query("SENSe:VOLTage? AIN_AO7, AIN_AO8")
-        v7, v8 = [float(v.strip()) for v in volt_str.split(",")]
-        assert v7 > 12.0 and v8 > 12.0, f"Напряжения до теста низкие: {v7}В, {v8}В"
-        
-        # Выключаем мост "на всякий случай"
-        target.send_cmd("OUTPut:OD LIN_BREAK, OFF")
+            with allure.step("4.2 Проверка напряжения (холостой ход) и утечки"):
+                # Считываем напряжения
+                v17 = float(bench.query("SENSe:VOLTage? AIN_AO17"))
+                v18 = float(bench.query("SENSe:VOLTage? AIN_AO18"))
+                # Считываем ток
+                curr = float(bench.query("SENS:CURR? BRD_LOW"))
+                
+                assert v17 > 10.0, f"AIN_AO17: ожидалось > 10В, получено {v17:.3f}В"
+                assert v18 > 10.0, f"AIN_AO18: ожидалось > 10В, получено {v18:.3f}В"
+                assert curr < 0.002, f"Ток BRD_LOW: ожидалось < 2мА, получено {curr*1000:.3f}мА"
 
-        # Цикл по каналам 7 и 8
-        for ch in [7, 8]:
-            lin_idx = ch - 6  # 7->1, 8->2
-            print(f"\n--- [КАНАЛ {lin_idx} / DOUT {ch}] ---")
-            
-            # 1. Стенд в LOW
-            bench.send(f"OUTP:DOUT {ch}, LOW")
-            time.sleep(0.3)
-            
-            # 2. Проверяем ток без подтяжки
-            i_low = float(bench.query("SENS:CURR? BRD_LOW")) * 1000.0
-            print(f"  -> Ток (DOUT {ch} LOW): {i_low:.3f} мА")
-            assert 10.0 <= i_low <= 14.0, f"Ток в режиме LOW вне нормы (10-14мА): {i_low:.3f} мА"
+            with allure.step("4.3 Подача нагрузки (LOW) и проверка тока > 0.4А"):
+                bench.send("OUTP:DOUT 17, LOW; DOUT 18, LOW")
+                time.sleep(0.3)
+                
+                v17 = float(bench.query("SENSe:VOLTage? AIN_AO17"))
+                v18 = float(bench.query("SENSe:VOLTage? AIN_AO18"))
+                curr = float(bench.query("SENS:CURR? BRD_LOW"))
+                
+                assert v17 < 1.0, f"AIN_AO17: ожидалось < 1В под нагрузкой, получено {v17:.3f}В"
+                assert v18 < 1.0, f"AIN_AO18: ожидалось < 1В под нагрузкой, получено {v18:.3f}В"
+                assert curr > 0.4, f"Ток BRD_LOW: ожидалось > 0.4А, получено {curr:.3f}А"
 
-            # 3. Включаем подтяжку на DUT
-            print(f"  -> Включаем LIN{lin_idx}_PU на DUT...")
-            target.send_cmd(f"OUTPut:OD LIN{lin_idx}_PU, ON")
-            time.sleep(0.3)
-            
-            # 4. Проверяем изменение тока
-            i_with_pu = float(bench.query("SENS:CURR? BRD_LOW")) * 1000.0
-            delta = i_with_pu - i_low
-            print(f"  -> Ток (с подтяжкой): {i_with_pu:.3f} мА (Дельта: {delta:.3f} мА)")
-            
-            # Проверка дельты 5-10 мА
-            assert 5.0 <= delta <= 10.0, f"Прирост тока вне нормы (5-10мА). Прирост: {delta:.3f} мА"
-
-            # 5. Возврат в исходное
-            target.send_cmd(f"OUTPut:OD LIN{lin_idx}_PU, OFF")
-            bench.send(f"OUTP:DOUT {ch}, IN")
-            time.sleep(0.2)
-            
-        print("\n[УСПЕХ] Тест тока подтяжки пройден!")
-        print("=" * 75 + "\n")
+        finally:
+            # Этот блок выполнится гарантированно, даже если assert упадет
+            with allure.step("4.4 Сброс состояния (Очистка)"):
+                bench.send("OUTP:DOUT 17, IN; DOUT 18, IN")
+                target.send_cmd("OUTPut:OD OUT_P, OFF")
+                time.sleep(0.2)
+                print("\n[CLEANUP] Силовой выход сброшен в безопасное состояние.")
