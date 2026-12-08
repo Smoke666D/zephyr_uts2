@@ -193,6 +193,18 @@
 	status = "okay";
 };
 
+&pll3 {
+	div-m = <4>;   /* REF3 = 32 / 4 = 8 MHz */
+	mul-n = <48>;  /* VCO3 = 8 * 48 = 384 MHz */
+	div-p = <8>;   /* PLL3_P = 48 MHz */
+	div-q = <6>;   /* PLL3_Q = 64 MHz -> SPI4, USART/UART */
+	div-r = <4>;   /* PLL3_R = 96 MHz -> I2C1, I2C2 */
+	fracn = <0>;
+	clocks = <&clk_hse>;
+	status = "okay";
+};
+
+
 &rcc {
 	clocks = <&pll>;
 	clock-frequency = <384000000>;
@@ -287,6 +299,8 @@ uart_detect: &usart2 {
 	pinctrl-0 = <&usart2_tx_pd5 &usart2_rx_pd6>;
 	pinctrl-names = "default";
 	current-speed = <115200>;
+	clocks = <&rcc STM32_CLOCK(APB1, 17)>,
+	         <&rcc STM32_SRC_PLL3_Q USART2345678_SEL(2)>;
 	status = "okay";
 };
 
