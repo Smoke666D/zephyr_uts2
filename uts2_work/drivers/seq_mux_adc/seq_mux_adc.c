@@ -386,7 +386,7 @@ static inline int _tmr_init(TIM_TypeDef *_tmr_inst)
     uint32_t arr_val = t1_ticks + t2_ticks - 1;
     uint32_t ccr1_val = t1_ticks;
 
-    LL_TIM_SetPrescaler(_tmr_inst, 10000 - 1);
+   // LL_TIM_SetPrescaler(_tmr_inst, 10000 - 1);
     LL_TIM_SetAutoReload(_tmr_inst, arr_val);
     
     LL_TIM_OC_SetMode(_tmr_inst, LL_TIM_CHANNEL_CH1, LL_TIM_OCMODE_PWM1);

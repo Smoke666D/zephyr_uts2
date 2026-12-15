@@ -173,9 +173,9 @@
 };
 
 &pll {
-	div-m = <2>;
-	mul-n = <48>;
-	div-p = <2>;
+	div-m = <4>;
+	mul-n = <52>;
+	div-p = <1>;
 	div-q = <8>;
 	div-r = <2>;
 	fracn = <0>;
@@ -206,7 +206,7 @@
 
 &rcc {
 	clocks = <&pll>;
-	clock-frequency = <384000000>;
+	clock-frequency = <416000000>;
 	d1cpre = <1>;  /* CPU:  384 MHz */
 	hpre = <2>;    /* HCLK: 192 MHz */
 	d1ppre = <2>;  /* APB3: 96 MHz */
@@ -636,13 +636,13 @@ zephyr_udc0: &usbotg_hs {
 &adc2 { status = "okay"; };
 
 &timers3 {
-	st,prescaler = <10000>;
+	st,prescaler = <99>;
 	status = "okay";
 	counter { status = "okay"; };
 };
 
 &timers4 {
-	st,prescaler = <10000>;
+	st,prescaler = <99>;
 	status = "okay";
 	counter { status = "okay"; };
 };
