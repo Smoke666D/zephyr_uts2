@@ -302,12 +302,13 @@ uart_detect: &usart2 {
 	clocks = <&rcc STM32_CLOCK(APB1, 17)>,
 	         <&rcc STM32_SRC_PLL3_Q USART2345678_SEL(2)>;
 	current-speed = <115200>;
-	clocks = <&rcc STM32_CLOCK(APB1, 17)>,
-	         <&rcc STM32_SRC_PLL3_Q USART2345678_SEL(2)>;
+
 	status = "okay";
 };
 
 &uart5 {
+	clocks = <&rcc STM32_CLOCK(APB1, 20)>,
+	         <&rcc STM32_SRC_PLL3_Q USART2345678_SEL(2)>;
 	current-speed = <19200>;
 	pinctrl-0 = <&uart5_tx_pc12 &uart5_rx_pd2>;
 	pinctrl-names = "default";
@@ -315,6 +316,8 @@ uart_detect: &usart2 {
 };
 
 &uart7 {
+	clocks = <&rcc STM32_CLOCK(APB1, 30)>,
+	         <&rcc STM32_SRC_PLL3_Q USART2345678_SEL(2)>;
 	current-speed = <19200>;
 	pinctrl-0 = <&uart7_tx_pe8 &uart7_rx_pe7>;
 	pinctrl-names = "default";
@@ -322,6 +325,8 @@ uart_detect: &usart2 {
 };
 
 &uart8 {
+	clocks = <&rcc STM32_CLOCK(APB1, 31)>,
+	         <&rcc STM32_SRC_PLL3_Q USART2345678_SEL(2)>;
 	current-speed = <19200>;
 	pinctrl-0 = <&uart8_tx_pe1 &uart8_rx_pe0>;
 	pinctrl-names = "default";
@@ -329,6 +334,8 @@ uart_detect: &usart2 {
 };
 
 &uart9 {
+	clocks = <&rcc STM32_CLOCK(APB2, 6)>,
+	         <&rcc STM32_SRC_PLL3_Q USART16_SEL(2)>;
 	current-speed = <19200>;
 	pinctrl-0 = <&uart9_tx_pd15 &uart9_rx_pd14>;
 	pinctrl-names = "default";
@@ -380,6 +387,8 @@ zephyr_udc0: &usbotg_hs {
  * ==================================================================== */
 
 &spi2 {
+	clocks = <&rcc STM32_CLOCK(APB1, 14)>,
+	         <&rcc STM32_SRC_PLL2_P SPI123_SEL(1)>;
 	pinctrl-0 = <&spi2_sck_pb13 &spi2_mosi_pb15>;
 	pinctrl-names = "default";
 	cs-gpios = <&gpiob 9 GPIO_ACTIVE_LOW>;
@@ -395,6 +404,8 @@ zephyr_udc0: &usbotg_hs {
 };
 
 &spi4 {
+	clocks = <&rcc STM32_CLOCK(APB2, 13)>,
+	         <&rcc STM32_SRC_PLL3_Q SPI45_SEL(2)>;
 	pinctrl-0 = <&spi4_sck_pe2 &spi4_miso_pe5 &spi4_mosi_pe6>;
 	pinctrl-names = "default";
 	cs-gpios = <&gpioe 4 GPIO_ACTIVE_LOW>;
@@ -607,6 +618,13 @@ zephyr_udc0: &usbotg_hs {
 /* ====================================================================
  *  ТАЙМЕРЫ И АНАЛОГОВАЯ ПЕРИФЕРИЯ (ADC / DAC)
  * ==================================================================== */
+&adc12_common {
+	clocks = <&rcc STM32_CLOCK(AHB1, 5)>,
+	         <&rcc STM32_SRC_PLL2_P ADC_SEL(0)>;
+	clock-names = "adcx", "adc_ker";
+	st,adc-clock-source = "ASYNC";
+	st,adc-prescaler = <1>; /* f_ADC = 40 MHz (<= 50 MHz) */
+};
 
 &adc1 { status = "okay"; };
 &adc2 { status = "okay"; };
