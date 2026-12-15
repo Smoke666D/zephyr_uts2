@@ -204,7 +204,6 @@
 	status = "okay";
 };
 
-
 &rcc {
 	clocks = <&pll>;
 	clock-frequency = <384000000>;
@@ -291,6 +290,8 @@
 	pinctrl-0 = <&usart1_tx_pa9 &usart1_rx_pa10>;
 	pinctrl-names = "default";
 	current-speed = <115200>;
+	clocks = <&rcc STM32_CLOCK(APB2, 4)>,
+	         <&rcc STM32_SRC_PLL3_Q USART16_SEL(2)>;
 	tx-rx-swap;
 	status = "okay";
 };
@@ -298,6 +299,8 @@
 uart_detect: &usart2 {
 	pinctrl-0 = <&usart2_tx_pd5 &usart2_rx_pd6>;
 	pinctrl-names = "default";
+	clocks = <&rcc STM32_CLOCK(APB1, 17)>,
+	         <&rcc STM32_SRC_PLL3_Q USART2345678_SEL(2)>;
 	current-speed = <115200>;
 	clocks = <&rcc STM32_CLOCK(APB1, 17)>,
 	         <&rcc STM32_SRC_PLL3_Q USART2345678_SEL(2)>;
@@ -413,6 +416,8 @@ zephyr_udc0: &usbotg_hs {
  * ==================================================================== */
 
 &i2c1 {
+	clocks = <&rcc STM32_CLOCK(APB1, 21)>,
+	         <&rcc STM32_SRC_PLL3_R I2C123_SEL(1)>;
 	pinctrl-0 = <&i2c1_scl_pb8 &i2c1_sda_pb7>;
 	pinctrl-names = "default";
 	scl-gpios = <&gpiob 8 (GPIO_ACTIVE_HIGH | GPIO_OPEN_DRAIN)>;
@@ -483,6 +488,8 @@ zephyr_udc0: &usbotg_hs {
 };
 
 &i2c2 {
+	clocks = <&rcc STM32_CLOCK(APB1, 22)>,
+	         <&rcc STM32_SRC_PLL3_R I2C123_SEL(1)>;
 	pinctrl-0 = <&i2c2_scl_pb10 &i2c2_sda_pb11>;
 	pinctrl-names = "default";
 	scl-gpios = <&gpiob 10 (GPIO_ACTIVE_HIGH | GPIO_OPEN_DRAIN)>;
