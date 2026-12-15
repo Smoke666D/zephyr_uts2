@@ -258,7 +258,7 @@ static int dev_can_init(void)
             printk("Failed to stop CAN device\n");
         }
 
-        struct can_timing timing = {
+       /* struct can_timing timing = {
             .sjw = 1,
             .prop_seg = 0,
             .phase_seg1 = 11,
@@ -268,8 +268,8 @@ static int dev_can_init(void)
 
         if (can_set_timing(cfg->can_device, &timing) != 0) {
             LOG_ERR("Failed to set custom CAN timing\n");
-        }
-        
+        }*/
+       
         ret = can_set_mode(cfg->can_device, CAN_MODE_NORMAL);
         if (ret != 0) {            
             LOG_ERR("Failed to set CAN mode for %s (err %d)", cfg->can_device->name, ret);
