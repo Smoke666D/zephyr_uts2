@@ -1,3 +1,4 @@
+#include <stdbool.h>
 #include <zephyr/shell/shell.h>
 #include <zephyr/drivers/can.h>
 #include <zephyr/logging/log.h>
@@ -30,9 +31,15 @@ static const struct can_instance_config can_channels[] = {
 
 typedef struct canfd_state_t
 {
-    bool value[NUM_CAN_CHANNELS];
+    bool value[NUM_CAN_CHANNELS * 2];
 
 }canfd_state_t;
+
+typedef struct canfd_brate_t
+{
+    bool value[NUM_CAN_CHANNELS * 2];
+
+} canfd_brate_t;
 
 
 typedef enum 
@@ -71,17 +78,26 @@ static struct k_work_poll can_task                  __attribute__((section("DTCM
 /* Прототипы функций теперь видят структуру правильно */
 static void _can_tx_handler(struct k_work *_work);
 static void _can_state_listener_cb(const struct zbus_channel *_chan);
-
+static void _can_baud_listener_cb(const struct zbus_channel *_chan);
 
 
 
 ZBUS_LISTENER_DEFINE(can_state_listener, _can_state_listener_cb);
+ZBUS_LISTENER_DEFINE(can_baud_listener, _can_baud_listener_cb);
 
 ZBUS_CHAN_DEFINE(can_state_chan,
                  canfd_state_t,
                  NULL, 
                  NULL, 
                  can_state_listener, 
+                 ZBUS_MSG_INIT(0) 
+);
+
+ZBUS_CHAN_DEFINE(can_brate_chan,
+                 canfd_brate_t,
+                 NULL, 
+                 NULL, 
+                 ZBUS_OBSERVERS_EMPTY, 
                  ZBUS_MSG_INIT(0) 
 );
 
@@ -108,6 +124,8 @@ ZBUS_CHAN_DEFINE(can3_rx_chan,
                  ZBUS_MSG_INIT(0) 
 );
 
+canfd_state_t fd_state = {false};
+canfd_brate_t fd_baund = {0};
 /***************************************************************************************************
  *                                        PRIVATE FUNCTIONS
  **************************************************************************************************/
@@ -117,15 +135,64 @@ ZBUS_CHAN_DEFINE(can3_rx_chan,
         canfd_state_t * msg = zbus_chan_msg(&can_state_chan);
 
         for (uint8_t i = 0; i < NUM_CAN_CHANNELS; i++)
-        {                            
-            if (msg->value[i] == true)
+        {              
+            if (msg->value[i] != fd_state.value[i])               
             {
-                can_start(can_channels[i].can_device);
-            } 
-            else 
+                fd_state.value[i] = msg->value[i];
+                if (msg->value[i] == true)
+                {
+                    can_start(can_channels[i].can_device);
+                } 
+                else 
+                {
+                    can_stop(can_channels[i].can_device);
+                }                            
+            }
+        }
+        for (uint8_t i = NUM_CAN_CHANNELS; i < NUM_CAN_CHANNELS*2; i++)
+        {              
+            if (msg->value[i] != fd_state.value[i])               
             {
+                can_stop(can_channels[i-NUM_CAN_CHANNELS ].can_device);
+                fd_state.value[i] = msg->value[i];   
+                can_mode_t mode = CAN_MODE_FD;             
+                if (msg->value[i] == true)
+                {
+                    mode |= CAN_MODE_LISTENONLY;                    
+                }                 
+                if (true 
+                    && can_set_mode(can_channels[i-NUM_CAN_CHANNELS ].can_device, mode) == 0
+                    && fd_state.value == true
+                ) 
+                {
+                    can_start(can_channels[i-NUM_CAN_CHANNELS ].can_device);                           
+                }
+            }
+        }
+ }
+
+ static void _can_baud_listener_cb(const struct zbus_channel *_chan)
+ {
+        canfd_brate_t * msg = zbus_chan_msg(&can_state_chan);
+        for (uint8_t i = 0; i < NUM_CAN_CHANNELS; i++)
+        {           
+            if (msg->value[i] != fd_baund.value[i])               
+            {
+                fd_baund.value[i] = msg->value[i];                
                 can_stop(can_channels[i].can_device);
-            }                            
+                can_set_bitrate(can_channels[i].can_device,fd_baund.value[i]);
+                can_start(can_channels[i].can_device);
+            }
+        }
+        for (uint8_t i = NUM_CAN_CHANNELS; i < NUM_CAN_CHANNELS*2; i++)
+        {              
+            if (msg->value[i] != fd_baund.value[i])               
+            {                
+                fd_baund.value[i] = msg->value[i];    
+                can_stop(can_channels[i].can_device);
+                can_set_bitrate_data(can_channels[i].can_device,fd_baund.value[i]);
+                can_start(can_channels[i].can_device);               
+            }
         }
  }
 
@@ -155,10 +222,10 @@ static void _can_tx_handler(struct k_work *_work)
             {
                 struct can_frame frame = {
                     .id    = msg.id,
-                    .flags = (msg.id > CAN_STD_ID_MASK) ? CAN_FRAME_IDE : 0,
+                    .flags = msg.flags,
                     .dlc   = msg.dlc,
                 };
-                memcpy(frame.data, msg.data, MIN(sizeof(frame.data), sizeof(msg.data)));
+                memcpy(frame.data, msg.data, msg.dlc);
 
                 /* Загружаем в свободный аппаратный мейлбокс; если все 3 заняты —
                  * ждём освобождения мейлбокса до 50 мс без потери пакета */
@@ -256,22 +323,11 @@ static int dev_can_init(void)
 
         if (can_stop(cfg->can_device) != 0) {
             printk("Failed to stop CAN device\n");
-        }
-
-       /* struct can_timing timing = {
-            .sjw = 1,
-            .prop_seg = 0,
-            .phase_seg1 = 11,
-            .phase_seg2 = 4,
-            .prescaler = 4,
-        };
-
-        if (can_set_timing(cfg->can_device, &timing) != 0) {
-            LOG_ERR("Failed to set custom CAN timing\n");
-        }*/
+        }       
        
-        ret = can_set_mode(cfg->can_device, CAN_MODE_NORMAL);
-        if (ret != 0) {            
+        ret = can_set_mode(cfg->can_device, CAN_MODE_FD);
+        if (ret != 0) 
+        {            
             LOG_ERR("Failed to set CAN mode for %s (err %d)", cfg->can_device->name, ret);
             continue;
         }
@@ -299,10 +355,12 @@ static int dev_can_init(void)
         }
   
         ret = can_start(cfg->can_device);
-        if (ret != 0) {            
+        if (ret != 0) 
+        {            
             LOG_ERR("Failed to start CAN device %s (err %d)", cfg->can_device->name, ret);
             continue;
         }
+        fd_state.value[i] = true;
        
         LOG_INF("CAN device %s successfully initialized and started.", cfg->can_device->name);
     }    
@@ -340,3 +398,14 @@ SERVER_IN_CHANNEL_DEFINE(CAN3_RX, &can3_rx_chan, 0, CAN_MSG_DATA);
 SERVER_SETTING_CHANNEL_DEFINE(CAN1_STATE,    &can_state_chan, 0 , BOOL_DATA);
 SERVER_SETTING_CHANNEL_DEFINE(CAN2_STATE,    &can_state_chan, 1 , BOOL_DATA);
 SERVER_SETTING_CHANNEL_DEFINE(CAN3_STATE,    &can_state_chan, 2 , BOOL_DATA);
+SERVER_SETTING_CHANNEL_DEFINE(CAN1_LIST,     &can_state_chan, 3 , BOOL_DATA);
+SERVER_SETTING_CHANNEL_DEFINE(CAN2_LIST,     &can_state_chan, 4 , BOOL_DATA);
+SERVER_SETTING_CHANNEL_DEFINE(CAN3_LIST,     &can_state_chan, 5 , BOOL_DATA);
+
+
+SERVER_SETTING_CHANNEL_DEFINE(CAN1_BAUD_NOM,    &can_brate_chan, 0 , UINT_DATA);
+SERVER_SETTING_CHANNEL_DEFINE(CAN2_BAUD_NOM,    &can_brate_chan, 1 , UINT_DATA);
+SERVER_SETTING_CHANNEL_DEFINE(CAN3_BAUD_NOM,    &can_brate_chan, 2 , UINT_DATA);
+SERVER_SETTING_CHANNEL_DEFINE(CAN1_BAUD_DATA,   &can_brate_chan, 3 , UINT_DATA);
+SERVER_SETTING_CHANNEL_DEFINE(CAN2_BAUD_DATA,   &can_brate_chan, 4 , UINT_DATA);
+SERVER_SETTING_CHANNEL_DEFINE(CAN3_BAUD_DATA,   &can_brate_chan, 5 , UINT_DATA);

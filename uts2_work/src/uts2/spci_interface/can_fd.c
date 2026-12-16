@@ -17,6 +17,10 @@
 
 #define CAN_RX_MSGQ_DEPTH 32 // Буфер на 32 входящих кадра CAN FD
 
+
+static const SYSTEM_BUS_ID can_baud_nom[3]  = { CAN1_BAUD_NOM, CAN2_BAUD_NOM, CAN3_BAUD_NOM};
+static const SYSTEM_BUS_ID can_baud_data[3] = { CAN1_BAUD_DATA, CAN2_BAUD_DATA, CAN3_BAUD_DATA};
+static const SYSTEM_BUS_ID state_ch[3]      = { CAN1_LIST,CAN2_LIST,CAN3_LIST};
 /* Устройства CAN FD из Devicetree (например, FDCAN1, FDCAN2, FDCAN3 на STM32H7) */
 
 K_MSGQ_DEFINE(canfd1_rx_msgq, sizeof(system_can_message_t), CAN_RX_MSGQ_DEPTH, 4);
@@ -35,14 +39,13 @@ K_MSGQ_DEFINE(canfd3_rx_msgq, sizeof(system_can_message_t), CAN_RX_MSGQ_DEPTH, 4
 };
 
 /* Режимы работы */
-/*static const scpi_choice_def_t can_mode_choices[] = {
-    {"FD",       CAN_MODE_FD},
-    {"LISTEN",   CAN_MODE_FD | CAN_MODE_LISTENONLY},
-    {"LOOPback", CAN_MODE_FD | CAN_MODE_LOOPBACK},
-    {"CLASSIC",  CAN_MODE_NORMAL},
+static const scpi_choice_def_t can_mode_choices[] = 
+{
+    {"NORMAL", 0},    
+    {"LISTEN", 1},    
     SCPI_CHOICE_LIST_END
 };
-*/
+
 
 
 static size_t parse_space_separated_hex(const char *str, size_t str_len, uint8_t *out, size_t max_bytes)
@@ -78,12 +81,13 @@ static size_t parse_space_separated_hex(const char *str, size_t str_len, uint8_t
 }
 
 
+
 /* ========================================================================= */
 /* 1. БИТРЕЙТ: CAN:BAUDrate <1..3>, <nominal>[, <data_phase>]                */
 /* ========================================================================= */
 scpi_result_t cmd_can_baud(scpi_t *context)
 {
-    /*int32_t ch, nominal_baud, data_baud;
+    int32_t ch, nominal_baud, data_baud;
     if (!SCPI_ParamInt32(context, &ch, TRUE)) return SCPI_RES_ERR;
     if (ch < 1 || ch > CAN_CH_COUNT) {
         SCPI_ErrorPush(context, SCPI_ERROR_DATA_OUT_OF_RANGE);
@@ -92,86 +96,93 @@ scpi_result_t cmd_can_baud(scpi_t *context)
 
     // 1. Номинальная скорость арбитража (например, 500000)
     if (!SCPI_ParamInt32(context, &nominal_baud, TRUE)) return SCPI_RES_ERR;
-    if (nominal_baud < 20000 || nominal_baud > 1000000) {
+    if (nominal_baud < 20000 || nominal_baud > 1000000) 
+    {
         SCPI_ErrorPush(context, SCPI_ERROR_DATA_OUT_OF_RANGE);
         return SCPI_RES_ERR;
     }
 
+
     // 2. Опциональная скорость фазы данных CAN FD (например, 2000000, 4000000, 5000000)
     bool has_data_baud = SCPI_ParamInt32(context, &data_baud, FALSE);
-    if (has_data_baud) {
-        if (data_baud < nominal_baud || data_baud > 8000000) {
+    if (has_data_baud) 
+    {
+        if (data_baud < nominal_baud || data_baud > 8000000) 
+        {
             SCPI_ErrorPush(context, SCPI_ERROR_DATA_OUT_OF_RANGE);
             return SCPI_RES_ERR;
         }
     }
+    
+  
 
-    const struct device *dev = can_devs[ch - 1];
-    if (dev == NULL || !device_is_ready(dev)) {
-        SCPI_ErrorPush(context, SCPI_ERROR_HARDWARE_ERROR);
-        return SCPI_RES_ERR;
+    SERVER_CH_SET(can_baud_nom[ch-1],(uint32_t)nominal_baud);
+    if (has_data_baud)
+    {
+       
+        SERVER_CH_SET(can_baud_data[ch-1],(uint32_t)data_baud);
     }
-
-    can_stop(dev);
-    if (can_set_bitrate(dev, (uint32_t)nominal_baud) != 0) {
-        SCPI_ErrorPush(context, SCPI_ERROR_EXECUTION_ERROR);
-        return SCPI_RES_ERR;
-    }
-    can_cfg[ch - 1].nominal_baud = (uint32_t)nominal_baud;
-
-    if (has_data_baud) {
-        if (can_set_bitrate_data(dev, (uint32_t)data_baud) != 0) {
-            SCPI_ErrorPush(context, SCPI_ERROR_EXECUTION_ERROR);
-            return SCPI_RES_ERR;
-        }
-        can_cfg[ch - 1].data_baud = (uint32_t)data_baud;
-    }
-
-    can_start(dev);*/
     return SCPI_RES_OK;
 }
 
 // CAN:BAUDrate? <1..3> -> вернет "500000,2000000"
 scpi_result_t cmd_can_baud_q(scpi_t *context)
 {
-    /*int32_t ch;
+    int32_t ch;
     if (!SCPI_ParamInt32(context, &ch, TRUE)) return SCPI_RES_ERR;
     if (ch < 1 || ch > CAN_CH_COUNT) {
         SCPI_ErrorPush(context, SCPI_ERROR_DATA_OUT_OF_RANGE);
         return SCPI_RES_ERR;
     }
 
-    SCPI_ResultUInt32(context, can_cfg[ch - 1].nominal_baud);
-    SCPI_ResultUInt32(context, can_cfg[ch - 1].data_baud);*/
+    uint32_t nominal_baud;
+    SERVER_CH_GET(can_baud_nom[ch-1],&nominal_baud);
+    uint32_t data_baud;
+    SERVER_CH_GET(can_baud_data[ch-1],&data_baud);
+
+    SCPI_ResultUInt32(context, nominal_baud);
+    SCPI_ResultUInt32(context, data_baud);
     return SCPI_RES_OK;
 }
 
-/* ========================================================================= */
-/* 2. РЕЖИМ РАБОТЫ: CAN:MODE <1..3>, <FD|LISTEN|LOOPBACK|CLASSIC>            */
-/* ========================================================================= */
-scpi_result_t cmd_can_mode(scpi_t *context)
+scpi_result_t cmd_can_listen(scpi_t *context)
 {
-    /*int32_t ch, mode;
+    int32_t ch;
+    scpi_bool_t state;
+
+    if (!SCPI_ParamInt32(context, &ch, TRUE)) return SCPI_RES_ERR;
+    if (ch < 1 || ch > CAN_CH_COUNT) {
+        SCPI_ErrorPush(context, SCPI_ERROR_DATA_OUT_OF_RANGE); // -222
+        return SCPI_RES_ERR;
+    }
+
+    if (!SCPI_ParamBool(context, &state, TRUE)) return SCPI_RES_ERR;
+
+   
+
+    SERVER_CH_SET(state_ch[ch-1],(bool)state);
+
+    return SCPI_RES_OK;
+}
+
+scpi_result_t cmd_can_listen_q(scpi_t *context)
+{
+    int32_t ch;
     if (!SCPI_ParamInt32(context, &ch, TRUE)) return SCPI_RES_ERR;
     if (ch < 1 || ch > CAN_CH_COUNT) {
         SCPI_ErrorPush(context, SCPI_ERROR_DATA_OUT_OF_RANGE);
         return SCPI_RES_ERR;
     }
 
-    if (!SCPI_ParamChoice(context, can_mode_choices, &mode, TRUE)) return SCPI_RES_ERR;
+    bool data;
+   
+    SERVER_CH_GET(state_ch[ch-1],&data);
 
-    const struct device *dev = can_devs[ch - 1];
-    if (dev == NULL || !device_is_ready(dev)) {
-        SCPI_ErrorPush(context, SCPI_ERROR_HARDWARE_ERROR);
-        return SCPI_RES_ERR;
-    }
-
-    can_stop(dev);
-    can_set_mode(dev, (can_mode_t)mode);
-    can_start(dev);
-*/
+    SCPI_ResultBool(context, data);
     return SCPI_RES_OK;
 }
+
+
 
 /* ========================================================================= */
 /* 3. ВКЛ/ВЫКЛ: CAN[:STATe] <1..3>, <ON|OFF>                                 */
@@ -198,6 +209,76 @@ scpi_result_t cmd_can_state(scpi_t *context)
 /* ========================================================================= */
 /* 4. ПЕРЕДАЧА CAN FD: CAN:TRANsmit <1..3>, <id>, <hex_data>[, <brs>]        */
 /* ========================================================================= */
+
+scpi_result_t cmd_can_transmit_fd(scpi_t *context)
+{
+
+    int32_t ch;
+    uint32_t can_id;
+    const char *data_str;
+    size_t str_len;
+    scpi_bool_t brs = TRUE;
+
+    // 1. Канал (1..3)
+    if (!SCPI_ParamInt32(context, &ch, TRUE)) return SCPI_RES_ERR;
+    if (ch < 1 || ch > CAN_CH_COUNT)
+    {
+        SCPI_ErrorPush(context, SCPI_ERROR_DATA_OUT_OF_RANGE);
+        return SCPI_RES_ERR;
+    }
+
+    // 2. CAN ID
+    if (!SCPI_ParamUInt32(context, &can_id, TRUE)) return SCPI_RES_ERR;
+
+    // 3. Данные через пробел: "11 22 33 44 ..."    
+    if (!SCPI_ParamCharacters(context, &data_str, &str_len, TRUE)) 
+    {
+        return SCPI_RES_ERR;                    
+    }
+    SCPI_ParamBool(context, &brs, FALSE);
+
+    char raw_buf[256];
+    if (str_len >= sizeof(raw_buf)) {
+        SCPI_ErrorPush(context, SCPI_ERROR_TOO_MUCH_DATA); // -223
+        return SCPI_RES_ERR;
+    }
+    memcpy(raw_buf, data_str, str_len);
+    raw_buf[str_len] = '\0';
+    system_can_message_t msg;
+    // Разбираем строку байтов
+    size_t byte_count = parse_space_separated_hex(raw_buf, str_len, msg.data, sizeof(msg.data));
+
+   
+
+ 
+    msg.flags = CAN_FRAME_FDF;
+    if (brs) msg.flags |= CAN_FRAME_BRS;
+
+    if (can_id > 0x7FF) 
+    {
+        msg.flags |= CAN_FRAME_IDE; // 29-битный расширенный ID
+    }
+
+    msg.id = can_id;    
+    msg.dlc = byte_count;
+
+    if  (ch == 1)
+    {
+        SYSTEM_BUS_SET_P(CAN1_TX,&msg);
+    }
+    else if (ch == 2)
+    {
+        SYSTEM_BUS_SET_P(CAN2_TX,&msg);
+    }
+    else
+    {
+        SYSTEM_BUS_SET_P(CAN3_TX,&msg);
+    }   
+    return SCPI_RES_OK;
+}
+
+
+
 scpi_result_t cmd_can_transmit(scpi_t *context)
 {
     int32_t ch;
@@ -237,13 +318,8 @@ scpi_result_t cmd_can_transmit(scpi_t *context)
     size_t byte_count = parse_space_separated_hex(raw_buf, str_len, msg.data, sizeof(msg.data));
 
    
-   
-
-
-
-    // Флаги CAN FD
     msg.flags = 0;
-    
+
     if (can_id > 0x7FF) 
     {
         msg.flags |= CAN_FRAME_IDE; // 29-битный расширенный ID

@@ -217,6 +217,14 @@ int bus_get_real(SYSTEM_BUS_ID id, float * _val);
 )((id), (val))
 
 
+// 2. Пишем макрос, который смотрит на тип указателя `val`
+#define SERVER_CH_GET(id, val) _Generic(*(val), \
+    bool:     bus_get_bool, \
+    int:      bus_get_u32,  \
+    unsigned: bus_get_u32,  \
+    float:    bus_get_real  \
+)((id), (val))
+
 int bus_get_bool_ch(SYSTEM_BUS_ID id, bool * _val,uint8_t size);
 int bus_get_u32_ch(SYSTEM_BUS_ID id,  uint32_t * _val,uint8_t size);
 int bus_get_real_ch(SYSTEM_BUS_ID id, float * _val,uint8_t size);
