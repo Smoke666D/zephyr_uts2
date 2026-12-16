@@ -174,7 +174,7 @@
 
 &pll {
 	div-m = <4>;
-	mul-n = <52>;
+	mul-n = <57>;
 	div-p = <1>;
 	div-q = <8>;
 	div-r = <2>;
@@ -206,7 +206,7 @@
 
 &rcc {
 	clocks = <&pll>;
-	clock-frequency = <416000000>;
+	clock-frequency = <456000000>;
 	d1cpre = <1>;  /* CPU:  384 MHz */
 	hpre = <2>;    /* HCLK: 192 MHz */
 	d1ppre = <2>;  /* APB3: 96 MHz */
@@ -629,7 +629,8 @@ zephyr_udc0: &usbotg_hs {
 	         <&rcc STM32_SRC_PLL2_P ADC_SEL(0)>;
 	clock-names = "adcx", "adc_ker";
 	st,adc-clock-source = "ASYNC";
-	st,adc-prescaler = <1>; /* f_ADC = 40 MHz (<= 50 MHz) */
+	st,adc-prescaler = <2>; /* f_ADC = 40 MHz (<= 50 MHz) */
+	status = "okay";
 };
 
 &adc1 { status = "okay"; };

@@ -386,7 +386,7 @@ static inline int _tmr_init(TIM_TypeDef *_tmr_inst)
     uint32_t arr_val = t1_ticks + t2_ticks - 1;
     uint32_t ccr1_val = t1_ticks;
 
-   // LL_TIM_SetPrescaler(_tmr_inst, 10000 - 1);
+   
     LL_TIM_SetAutoReload(_tmr_inst, arr_val);
     
     LL_TIM_OC_SetMode(_tmr_inst, LL_TIM_CHANNEL_CH1, LL_TIM_OCMODE_PWM1);
@@ -411,40 +411,30 @@ static inline int _tmr_init(TIM_TypeDef *_tmr_inst)
  */
 static inline void _adc_init(ADC_TypeDef *_adc_inst)
 {
-    // Включение тактирования выбранного АЦП
-    if (_adc_inst == ADC3) 
+
+    const struct device *adc_dev = DEVICE_DT_GET(DT_PHANDLE(DT_NODELABEL(my_sequencer), adc_dev));
+    if (!device_is_ready(adc_dev)) 
     {
-        LL_AHB4_GRP1_EnableClock(LL_AHB4_GRP1_PERIPH_ADC3);
-    } 
-    else if (false
-             || _adc_inst == ADC1 
-             || _adc_inst == ADC2
-            ) 
+        return;
+    }
+  /* 2. Сначала отключаем АЦП (штатный драйвер Zephyr уже мог сделать ADEN=1) */
+    if (LL_ADC_IsEnabled(_adc_inst) == 1UL)
     {
-        LL_AHB1_GRP1_EnableClock(LL_AHB1_GRP1_PERIPH_ADC12);
+        if (LL_ADC_REG_IsConversionOngoing(_adc_inst) == 1UL)
+        {
+            LL_ADC_REG_StopConversion(_adc_inst);
+            while (LL_ADC_REG_IsConversionOngoing(_adc_inst) == 1UL) {}
+        }
+        LL_ADC_Disable(_adc_inst);
+        while (LL_ADC_IsEnabled(_adc_inst) == 1UL) {}
     }
 
-    if (LL_ADC_IsDeepPowerDownEnabled(_adc_inst) != 0UL) 
-    {
-        LL_ADC_DisableDeepPowerDown(_adc_inst);
-    }
-    if (LL_ADC_IsInternalRegulatorEnabled(_adc_inst) == 0UL) 
-    {
-        LL_ADC_EnableInternalRegulator(_adc_inst);
-        k_busy_wait(20);
-    }
+    /* Отключаем прерывания, если штатный драйвер их оставлял */
+    LL_ADC_DisableIT_EOC(_adc_inst);
+    LL_ADC_DisableIT_EOS(_adc_inst);
+    LL_ADC_DisableIT_OVR(_adc_inst);
 
-#if DT_SAME_NODE(SEQ_ADC_NODE, DT_NODELABEL(adc3))
-    ADC_Common_TypeDef *adc_common = ADC3_COMMON;
-#else
-    ADC_Common_TypeDef *adc_common = ADC12_COMMON;
-#endif
 
-    LL_ADC_SetCommonClock(adc_common, LL_ADC_CLOCK_ASYNC_DIV2);
-   /* LL_ADC_SetCommonPathInternalCh(
-        adc_common, 
-        LL_ADC_PATH_INTERNAL_TEMPSENSOR | LL_ADC_PATH_INTERNAL_VREFINT
-    );*/
     
     LL_ADC_REG_SetTriggerSource(_adc_inst, LL_ADC_REG_TRIG_EXT_TIM3_TRGO);
     LL_ADC_REG_SetTriggerEdge(_adc_inst, LL_ADC_REG_TRIG_EXT_RISING);
@@ -479,12 +469,6 @@ static inline void _adc_init(ADC_TypeDef *_adc_inst)
     LL_ADC_SetChannelSingleDiff(_adc_inst, LL_ADC_CHANNEL_15, LL_ADC_SINGLE_ENDED);
     LL_ADC_SetChannelSingleDiff(_adc_inst, LL_ADC_CHANNEL_18, LL_ADC_SINGLE_ENDED);
 
-
- if (LL_ADC_IsEnabled(_adc_inst) == 1)
-    {
-        LL_ADC_Disable(_adc_inst);
-        while (LL_ADC_IsEnabled(_adc_inst) == 1);
-    }
 
    // --- НАСТРОЙКА АППАРАТНОГО ОВЕРСЭМПЛИНГА (x4 для укладки в 60 мкс) ---
     LL_ADC_SetOverSamplingDiscont(_adc_inst, LL_ADC_OVS_REG_CONT);
