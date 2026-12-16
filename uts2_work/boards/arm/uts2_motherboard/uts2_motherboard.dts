@@ -174,9 +174,9 @@
 
 &pll {
 	div-m = <4>;
-	mul-n = <57>;
+	mul-n = <40>;
 	div-p = <1>;
-	div-q = <8>;
+	div-q = <5>;
 	div-r = <2>;
 	fracn = <0>;
 	clocks = <&clk_hse>;
@@ -206,7 +206,7 @@
 
 &rcc {
 	clocks = <&pll>;
-	clock-frequency = <456000000>;
+	clock-frequency = <400000000>;
 	d1cpre = <1>;  /* CPU:  384 MHz */
 	hpre = <2>;    /* HCLK: 192 MHz */
 	d1ppre = <2>;  /* APB3: 96 MHz */
@@ -227,7 +227,10 @@
 
 &dma1        { status = "okay"; };
 &dmamux1     { status = "okay"; };
-&sram4       { status = "okay"; };
+&sram4 {
+	zephyr,memory-attr = <DT_MEM_ARM(ATTR_MPU_RAM_NOCACHE)>;
+	status = "okay";
+};
 &backup_sram { status = "okay"; };
 
 /* ====================================================================
@@ -348,7 +351,7 @@ uart_detect: &usart2 {
 
 &fdcan1 {
 		clocks = <&rcc STM32_CLOCK(APB1_2, 8)>,
-	         <&rcc STM32_SRC_HSE FDCAN_SEL(0)>;
+	         <&rcc STM32_SRC_PLL1_Q FDCAN_SEL(1)>;
 	pinctrl-0 = <&fdcan1_rx_pd0 &fdcan1_tx_pd1>;
 	pinctrl-names = "default";
 	bitrate = <500000>;
@@ -357,7 +360,7 @@ uart_detect: &usart2 {
 
 &fdcan2 {
 		clocks = <&rcc STM32_CLOCK(APB1_2, 8)>,
-	         <&rcc STM32_SRC_HSE FDCAN_SEL(0)>;
+	         <&rcc STM32_SRC_PLL1_Q FDCAN_SEL(1)>;
 	pinctrl-0 = <&fdcan2_rx_pb5 &fdcan2_tx_pb6>;
 	pinctrl-names = "default";
 	bitrate = <500000>;
@@ -366,7 +369,7 @@ uart_detect: &usart2 {
 
 &fdcan3 {
 		clocks = <&rcc STM32_CLOCK(APB1_2, 8)>,
-	         <&rcc STM32_SRC_HSE FDCAN_SEL(0)>;
+	        <&rcc STM32_SRC_PLL1_Q FDCAN_SEL(1)>;
 	pinctrl-0 = <&fdcan3_rx_pd12 &fdcan3_tx_pd13>;
 	pinctrl-names = "default";
 	bitrate = <500000>;

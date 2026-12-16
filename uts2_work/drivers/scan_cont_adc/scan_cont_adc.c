@@ -77,7 +77,7 @@ static void _dma_callback(const struct device *_dev, void *_user_data,
     ARG_UNUSED(_user_data);
     ARG_UNUSED(_channel);
 
-    if (_status >= 0) 
+    if (_status == DMA_STATUS_COMPLETE)
     {
         // Копирование данных из заполненного буфера в теневой
         if (LL_DMA_GetCurrentTargetMem(DMA1, LL_DMA_STREAM_2) == 1)
@@ -222,46 +222,53 @@ static inline void _gpio_init(void)
  */
 static inline int _tmr_init(TIM_TypeDef *_tmr_inst)
 {
-     const struct device *counter_dev =
-DEVICE_DT_GET(DT_CHILD(SEQ_TIM_NODE, counter));
-if (!device_is_ready(counter_dev)) 
-{
-    return -ENODEV;
-}
+   const struct device *counter_dev =
+        DEVICE_DT_GET(DT_CHILD(SEQ_TIM_NODE, counter));
 
-   LL_TIM_DisableCounter(_tmr_inst);
+    if (!device_is_ready(counter_dev))
+    {
+        return -ENODEV;
+    }
 
-// 2. Явно задаем режим счета ВВЕРХ (Up-counting), чтобы исключить удвоение частоты TRGO
-LL_TIM_SetCounterMode(_tmr_inst, LL_TIM_COUNTERMODE_UP);
+    uint32_t freq = counter_get_frequency(counter_dev);
+    if (freq == 0U)
+    {
+        return -EINVAL;
+    }
 
-uint32_t freq = counter_get_frequency(counter_dev);
+    /* Округление к ближайшему тику */
+    uint32_t total_ticks = (uint32_t)(((uint64_t)SEQ_ADC_DURATION_US * freq + 500000ULL) / 1000000ULL);
+    if (total_ticks == 0U)
+    {
+        return -EINVAL;
+    }
 
-// Период таймера задается одной настройкой SEQ_ADC_DURATION_US
-uint32_t total_ticks = (uint32_t)((uint64_t)SEQ_ADC_DURATION_US 
-                               * freq / 1000000ULL);
+    uint32_t arr_val = total_ticks - 1U;
+    if (arr_val > UINT16_MAX)
+    {
+        return -ERANGE;
+    }
 
-uint32_t arr_val = total_ticks > 0 ? total_ticks - 1 : 0;
+    LL_TIM_DisableCounter(_tmr_inst);
+    LL_TIM_CC_DisableChannel(_tmr_inst, LL_TIM_CHANNEL_CH1);
 
+    /* Явно задаём счёт вверх */
+    LL_TIM_SetCounterMode(_tmr_inst, LL_TIM_COUNTERMODE_UP);
+    LL_TIM_SetAutoReload(_tmr_inst, arr_val);
+    LL_TIM_SetCounter(_tmr_inst, 0U);
 
-//uint32_t psc_val = (freq / 1000000UL) > 0 ? (freq / 1000000UL) - 1 : 0;
+    /* Загружаем ARR и PSC в активные регистры до включения TRGO */
+    LL_TIM_GenerateEvent_UPDATE(_tmr_inst);
+    LL_TIM_ClearFlag_UPDATE(_tmr_inst);
 
-//LL_TIM_SetPrescaler(_tmr_inst, psc_val);
-LL_TIM_SetAutoReload(_tmr_inst, arr_val);
+    /* Событие UPDATE генерирует триггер TRGO для старта АЦП */
+    LL_TIM_SetTriggerOutput(_tmr_inst, LL_TIM_TRGO_UPDATE);
 
-LL_TIM_CC_DisableChannel(_tmr_inst, LL_TIM_CHANNEL_CH1);
+    /* Запускаем таймер (убедись, что DMA и АЦП уже настроены до вызова _tmr_init,
+     * иначе вынеси LL_TIM_EnableCounter в конец init-функции драйвера) */
+    LL_TIM_EnableCounter(_tmr_inst);
 
-// Событие UPDATE генерирует триггер TRGO для старта АЦП3
-LL_TIM_SetTriggerOutput(_tmr_inst, LL_TIM_TRGO_UPDATE);
-
-  LL_TIM_GenerateEvent_UPDATE(_tmr_inst);
-
-// Очищаем случайный флаг обновления, если он взвелся программно
-LL_TIM_ClearFlag_UPDATE(_tmr_inst);
-
-// 5. Запускаем таймер
-LL_TIM_EnableCounter(_tmr_inst);
-
-return 0;
+    return 0;
 }
 
 /**
@@ -443,6 +450,7 @@ static int _scan_cont_adc_init(const struct device *_dev)
     {
         return ret;
     }
+    LL_DMA_DisableIT_HT(DMA1, LL_DMA_STREAM_2);
 
     LL_ADC_REG_StartConversion(adc_inst);
     LL_TIM_EnableCounter(tmr_inst);

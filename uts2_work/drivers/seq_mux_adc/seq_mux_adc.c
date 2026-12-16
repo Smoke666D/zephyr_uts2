@@ -87,18 +87,15 @@ static void _dma_callback(const struct device *_dev, void *_user_data,
     ARG_UNUSED(_user_data);
     ARG_UNUSED(_channel);
 
-    if (_status >= 0) 
+    if (_status == DMA_STATUS_COMPLETE)
     {
-        // Копирование данных из заполненного буфера в теневой
-        if (LL_DMA_GetCurrentTargetMem(DMA1, LL_DMA_STREAM_1) == 1)
+        const volatile uint16_t *src =
+            (LL_DMA_GetCurrentTargetMem(DMA1, _channel) == 1) ? adc_buf_a : adc_buf_b;
+
+        active_adc_buf = (volatile uint16_t *)src;
+        for (size_t i = 0; i < TOTAL_CHANNELS_CNT; i++)
         {
-            active_adc_buf = adc_buf_a;
-            memcpy(adc_shadow_buf, adc_buf_a, sizeof(adc_shadow_buf));
-        } 
-        else 
-        {
-            active_adc_buf = adc_buf_b;
-            memcpy(adc_shadow_buf, adc_buf_b, sizeof(adc_shadow_buf));
+            adc_shadow_buf[i] = src[i];
         }
         k_sem_give(&sem_data_ready);
     }
@@ -378,20 +375,31 @@ static inline int _tmr_init(TIM_TypeDef *_tmr_inst)
 
     uint32_t freq = counter_get_frequency(counter_dev);
     
-    uint32_t t1_ticks = (uint32_t)((uint64_t)SEQ_ADC_DURATION_US 
-                                   * freq / 1000000ULL);
-    uint32_t t2_ticks = (uint32_t)((uint64_t)SEQ_SWITCH_DURATION_US 
-                                   * freq / 1000000ULL);
+    uint32_t t1_ticks = (uint32_t)(((uint64_t)SEQ_ADC_DURATION_US * freq + 500000ULL) / 1000000ULL);
+    uint32_t t2_ticks = (uint32_t)(((uint64_t)SEQ_SWITCH_DURATION_US * freq + 500000ULL) / 1000000ULL);
 
-    uint32_t arr_val = t1_ticks + t2_ticks - 1;
+    if (t1_ticks == 0U || t2_ticks == 0U)
+    {
+        return -EINVAL;
+    }
+
+    uint32_t arr_val = t1_ticks + t2_ticks - 1U;
     uint32_t ccr1_val = t1_ticks;
 
+    if (arr_val > UINT16_MAX)
+    {
+        return -ERANGE;
+    }
+    LL_TIM_DisableCounter(_tmr_inst);
    
-    LL_TIM_SetAutoReload(_tmr_inst, arr_val);
-    
+    LL_TIM_SetAutoReload(_tmr_inst, arr_val);    
     LL_TIM_OC_SetMode(_tmr_inst, LL_TIM_CHANNEL_CH1, LL_TIM_OCMODE_PWM1);
     LL_TIM_OC_SetCompareCH1(_tmr_inst, ccr1_val);
     LL_TIM_CC_EnableChannel(_tmr_inst, LL_TIM_CHANNEL_CH1);
+
+    LL_TIM_SetCounter(_tmr_inst, 0U);
+    LL_TIM_GenerateEvent_UPDATE(_tmr_inst);
+    LL_TIM_ClearFlag_UPDATE(_tmr_inst);
 
     // Событие UPDATE генерирует триггер TRGO для старта АЦП3
     LL_TIM_SetTriggerOutput(_tmr_inst, LL_TIM_TRGO_UPDATE);
@@ -545,6 +553,7 @@ static int _seq_mux_adc_init(const struct device *_dev)
     {
         return ret;
     }
+    LL_DMA_DisableIT_HT(DMA1, LL_DMA_STREAM_1);
 
     LL_ADC_REG_StartConversion(adc_inst);
     LL_TIM_EnableCounter(tmr_inst);
