@@ -155,15 +155,15 @@ static const scpi_command_t scpi_commands[] =
 
     { .pattern = "CAN:BAUDrate",             .callback = cmd_can_baud,              },
     { .pattern = "CAN:BAUDrate?",            .callback = cmd_can_baud_q,            },
-    { .pattern = "CAN:LISTen[:STATe]",       .callback = cmd_can_listen,              }, // Заменили CAN:MODE
-    { .pattern = "CAN:LISTen[:STATe]?",      .callback = cmd_can_listen_q,            }, // Заменили CAN:MODE?
+    { .pattern = "CAN:LISTen[:STATe]",       .callback = cmd_can_listen,            }, // Заменили CAN:MODE
+    { .pattern = "CAN:LISTen[:STATe]?",      .callback = cmd_can_listen_q,          }, // Заменили CAN:MODE?
     { .pattern = "CAN[:STATe]",              .callback = cmd_can_state,             },
     { .pattern = "CAN:TRANsmit",             .callback = cmd_can_transmit,          },
-    { .pattern = "CAN:TRANsmit:FD",          .callback = cmd_can_transmit_fd         },
+    { .pattern = "CAN:TRANsmit:FD",          .callback = cmd_can_transmit_fd        },
     { .pattern = "CAN:RECEive?",             .callback = cmd_can_receive_q          },
     { .pattern = "CAN:COUNt?",               .callback = cmd_can_count_q,           },
     { .pattern = "CAN:CLEar",                .callback = cmd_can_clear,             },
-  //  { .pattern = "CAN:STATus?",              .callback = cmd_can_status_q,          },
+    { .pattern = "CAN:STATus?",              .callback = cmd_can_status_q,          },
 
     //{ .pattern = "UART:BAUDrate",       .callback = cmd_uart_baud,     },
     //{ .pattern = "UART:BAUDrate?",      .callback = cmd_uart_baud_q,   },

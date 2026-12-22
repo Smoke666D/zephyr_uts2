@@ -342,7 +342,7 @@ int bus_get_real(SYSTEM_BUS_ID id, float * _val)
 }
 
 
-int bus_set_u32(SYSTEM_BUS_ID id, uint32_t _val)
+int bus_set_u32(SYSTEM_BUS_ID id, uint32_t _val, bool notifycation)
 {
 
     const struct system_bus_handler *handler;
@@ -357,12 +357,15 @@ int bus_set_u32(SYSTEM_BUS_ID id, uint32_t _val)
 
     // Освобождаем канал и уведомляем подписчиков Zbus
     zbus_chan_finish(handler->channel);
-    zbus_chan_notify(handler->channel, K_NO_WAIT);
+    if (notifycation)
+    {
+        zbus_chan_notify(handler->channel, K_NO_WAIT);
+    }
 
     return 0;
 }
 
-int bus_set_bool(SYSTEM_BUS_ID id, bool _val)
+int bus_set_bool(SYSTEM_BUS_ID id, bool _val, bool notifycation)
 {
     const struct system_bus_handler *handler;
     void *raw_msg;
@@ -376,13 +379,15 @@ int bus_set_bool(SYSTEM_BUS_ID id, bool _val)
 
     // Освобождаем канал и уведомляем подписчиков Zbus
     zbus_chan_finish(handler->channel);
-    zbus_chan_notify(handler->channel, K_NO_WAIT);
-
+    if (notifycation)
+    {
+        zbus_chan_notify(handler->channel, K_NO_WAIT);
+    }
     return 0;
 
 }
 
-int bus_set_float(SYSTEM_BUS_ID id, float _val)
+int bus_set_float(SYSTEM_BUS_ID id, float _val, bool notifycation)
 {
 
  
@@ -409,7 +414,7 @@ int bus_set_bit(SYSTEM_BUS_ID id, uint8_t bit_index)
     val |= (1U << bit_index);
 
     // Записываем обратно и уведомляем подписчиков Zbus
-    return bus_set_u32(id, val);
+    return bus_set_u32(id, val, true);
 }
 
 /**
@@ -431,7 +436,7 @@ int bus_clear_bit(SYSTEM_BUS_ID id, uint8_t bit_index)
     val &= ~(1U << bit_index);
 
     // Записываем обратно и уведомляем подписчиков Zbus
-    return bus_set_u32(id, val);
+    return bus_set_u32(id, val, true);
 }
 
 
@@ -454,7 +459,7 @@ int bus_set_mask(SYSTEM_BUS_ID id, uint32_t mask)
     val |= mask;
 
     // Записываем обратно и уведомляем подписчиков Zbus
-    return bus_set_u32(id, val);
+    return bus_set_u32(id, val, true);
 }
 
 
@@ -478,7 +483,7 @@ int bus_clear_mask(SYSTEM_BUS_ID id, uint32_t mask)
     val &= ~mask;
 
     // Записываем обратно и уведомляем подписчиков Zbus
-    return bus_set_u32(id, val);
+    return bus_set_u32(id, val, true);
 }
 
 /**
@@ -530,7 +535,7 @@ int bus_set_bit_if_needed(SYSTEM_BUS_ID id, uint8_t bit_index)
 
     // Устанавливаем бит в 1 и обновляем через сеттер
     val |= (1U << bit_index);
-    return bus_set_u32(id, val);
+    return bus_set_u32(id, val, true);
 }
 
 /**
@@ -556,7 +561,7 @@ int bus_clear_bit_if_needed(SYSTEM_BUS_ID id, uint8_t bit_index)
 
     // Сбрасываем бит в 0 и обновляем через сеттер
     val &= ~(1U << bit_index);
-    return bus_set_u32(id, val);
+    return bus_set_u32(id, val, true);
 }
  
 

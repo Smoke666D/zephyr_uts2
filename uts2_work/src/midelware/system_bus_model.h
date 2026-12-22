@@ -63,9 +63,6 @@ typedef enum
 } LOW_CUR_OUT_STATE_t;
 
 
-
-
-
 typedef enum
 {  
   QUEUE_DATA,
@@ -74,6 +71,16 @@ typedef enum
   FLOAT_DATA,
   CAN_MSG_DATA,
 } SYSTEM_BUS_DATA_TYPE;
+
+typedef enum
+{
+    CAN_UNKNOWN,
+    CAN_ACTIVE,
+    CAN_PASSIVE,
+    CAN_WARNING,
+    CAN_BUS_OFF,
+    CAN_STOPPED,
+} CAN_STATUS_t;
 
 
 #if defined(CONFIG_CAN_FD_MODE)
@@ -188,16 +195,26 @@ typedef struct server_request
         float:      serever_set_real(id, val,  sync, ret)     \
     )
 
-int bus_set_float(SYSTEM_BUS_ID id, float _val);
-int bus_set_u32(SYSTEM_BUS_ID id, uint32_t _val);
-int bus_set_bool(SYSTEM_BUS_ID id, bool _val);
+int bus_set_float(SYSTEM_BUS_ID id, float _val, bool notifycation);
+int bus_set_u32(SYSTEM_BUS_ID id, uint32_t _val, bool notifycation);
+int bus_set_bool(SYSTEM_BUS_ID id, bool _val, bool notifycation);
 
 
 #define SERVER_CH_SET(id, val) _Generic((val),\
-        uint32_t:   bus_set_u32(id, val),     \
-        float:      bus_set_float(id, val),    \
-        bool:       bus_set_bool(id, val)     \
+        uint32_t:   bus_set_u32(id, val, true),     \
+        float:      bus_set_float(id, val, true),    \
+        bool:       bus_set_bool(id, val, true)     \
     )
+
+#define SERVER_CH_SET_NO_NOTIFY(id, val) _Generic((val),\
+        uint32_t:   bus_set_u32(id, val, false),     \
+        float:      bus_set_float(id, val, false),    \
+        bool:       bus_set_bool(id, val, false)     \
+    )
+
+
+
+
 
 int server_get_real_fast(SYSTEM_BUS_ID id, float * _val);
 
