@@ -81,7 +81,7 @@ enum {
  **************************************************************************************************/
 
  typedef struct {
-    float value[NUM_CAN_CHANNELS]; ///< Значение Sample Point в % (например, 87.5)
+    float value[NUM_CAN_CHANNELS * 2]; 
 } canfd_sp_t;
 
 typedef struct {
@@ -108,7 +108,11 @@ typedef struct {
     SYSTEM_BUS_ID                      listen_ch_id;
     SYSTEM_BUS_ID                      status_ch_id;
     SYSTEM_BUS_ID                      baud_nom_id;
+#if defined(CONFIG_CAN_FD_MODE)
     SYSTEM_BUS_ID                      baud_data_id;
+    SYSTEM_BUS_ID                      sp_data_id;
+    float                              data_sample_point; 
+#endif
     uint32_t                           nominal_baud;
     uint32_t                           data_baud;
     bool                               supports_fd;
@@ -155,6 +159,9 @@ ZBUS_CHAN_DEFINE(can3_rx_chan, system_can_message_t, NULL, NULL, ZBUS_OBSERVERS_
 #endif
 
 #define CAN_DT_SAMPLE_POINT(node) ((float)DT_PROP_OR(node, sample_point, 875) / 10.0f)
+#if defined(CONFIG_CAN_FD_MODE)
+    #define CAN_DT_DATA_SAMPLE_POINT(node) ((float)DT_PROP_OR(node, sample_point_data, 875) / 10.0f)
+#endif
 
 static can_tx_ctx_t can_contexts[NUM_CAN_CHANNELS] =
 {
@@ -170,7 +177,11 @@ static can_tx_ctx_t can_contexts[NUM_CAN_CHANNELS] =
         .listen_ch_id   = CAN1_LIST,
         .status_ch_id   = CAN1_STATUS,
         .baud_nom_id    = CAN1_BAUD_NOM,
+#if defined(CONFIG_CAN_FD_MODE)
         .baud_data_id   = CAN1_BAUD_DATA,
+        .sp_data_id;    = CNA1_SP_DATA,
+        .sample_point_data = CAN_DT_DATA_SAMPLE_POINT(CAN1_NODE);
+#endif
         .nominal_baud   = DT_PROP_OR(CAN1_NODE, bitrate, 500000),
         .data_baud      = CAN_DT_DATA_BAUD(CAN1_NODE),
     },
@@ -187,7 +198,11 @@ static can_tx_ctx_t can_contexts[NUM_CAN_CHANNELS] =
         .listen_ch_id   = CAN2_LIST,
         .status_ch_id   = CAN2_STATUS,
         .baud_nom_id    = CAN2_BAUD_NOM,
+#if defined(CONFIG_CAN_FD_MODE)
         .baud_data_id   = CAN2_BAUD_DATA,
+        .sp_data_id;    = CNA2_SP_DATA,
+        .sample_point_data = CAN_DT_DATA_SAMPLE_POINT(CAN2_NODE);
+#endif
         .nominal_baud   = DT_PROP_OR(CAN2_NODE, bitrate, 500000),
         .data_baud      = CAN_DT_DATA_BAUD(CAN2_NODE),
     },
@@ -204,7 +219,11 @@ static can_tx_ctx_t can_contexts[NUM_CAN_CHANNELS] =
         .listen_ch_id   = CAN3_LIST,
         .status_ch_id   = CAN3_STATUS,
         .baud_nom_id    = CAN3_BAUD_NOM,
+#if defined(CONFIG_CAN_FD_MODE)
         .baud_data_id   = CAN3_BAUD_DATA,
+        .sp_data_id;    = CNA3_SP_DATA,
+        .sample_point_data = CAN_DT_DATA_SAMPLE_POINT(CAN3_NODE);
+#endif
         .nominal_baud   = DT_PROP_OR(CAN3_NODE, bitrate, 500000),
         .data_baud      = CAN_DT_DATA_BAUD(CAN3_NODE),
     },
@@ -253,40 +272,51 @@ static void _can_state_change_cb(const struct device *dev,
     SERVER_CH_SET(p_ctx->status_ch_id, (uint32_t)status);
 }
 
-static int _apply_can_timings(can_tx_ctx_t *ctx)
+static inline uint16_t _sp_percent_to_permille(float _sp_percent)
 {
-    const struct device *dev = ctx->p_can_dev;
-    struct can_timing timing = {0};
-    
-    // Переводим проценты (напр. 87.5) в десятые доли процента для Zephyr (875)
-    uint16_t sp_permille = (uint16_t)(ctx->sample_point * 10.0f + 0.5f);
+    if (_sp_percent <= 0.0f) {
+        return 0U;
+    }
+    return (uint16_t)(_sp_percent * 10.0f + 0.5f);
+}
 
-    int ret = can_calc_timing(dev, &timing, ctx->nominal_baud, sp_permille);
+static int _apply_can_timings(const can_tx_ctx_t *const _p_ctx)
+{
+    const struct device *dev = _p_ctx->p_can_dev;
+    struct can_timing    timing = {0};
+    uint16_t             sp_nom = _sp_percent_to_permille(_p_ctx->sample_point);
+    int                  ret;
+
+    /* 1. Номинальная фаза (Classic CAN и арбитраж CAN FD) */
+    ret = can_calc_timing(dev, &timing, _p_ctx->nominal_baud, sp_nom);
     if (ret < 0) {
-        LOG_ERR("CAN %s: failed to calc timing (baud=%u, sp=%.1f%%, err=%d)",
-                dev->name, ctx->nominal_baud, (double)ctx->sample_point, ret);
+        LOG_ERR("CAN %s: calc timing failed (baud=%u, sp=%.1f%%, err=%d)",
+                dev->name, _p_ctx->nominal_baud, (double)_p_ctx->sample_point, ret);
         return ret;
     }
 
     ret = can_set_timing(dev, &timing);
     if (ret != 0) {
-        LOG_ERR("CAN %s: failed to set timing (err=%d)", dev->name, ret);
+        LOG_ERR("CAN %s: set timing failed (err=%d)", dev->name, ret);
         return ret;
     }
 
+    /* 2. Фаза данных CAN FD (BRS) */
     #if defined(CONFIG_CAN_FD_MODE)
-    if (ctx->supports_fd && ctx->data_baud > 0) {
+    if (_p_ctx->supports_fd && _p_ctx->data_baud > 0) {
         struct can_timing timing_data = {0};
-        // Используем тот же sample point (либо можно задать отдельный для data phase)
-        ret = can_calc_timing_data(dev, &timing_data, ctx->data_baud, sp_permille);
+        uint16_t          sp_data = _sp_percent_to_permille(_p_ctx->sample_point_data);
+
+        ret = can_calc_timing_data(dev, &timing_data, _p_ctx->data_baud, sp_data);
         if (ret < 0) {
-            LOG_ERR("CAN %s: failed to calc data timing (baud=%u, sp=%.1f%%, err=%d)",
-                    dev->name, ctx->data_baud, (double)ctx->sample_point, ret);
+            LOG_ERR("CAN %s: calc data timing failed (baud=%u, sp_data=%.1f%%, err=%d)",
+                    dev->name, _p_ctx->data_baud, (double)_p_ctx->sample_point_data, ret);
             return ret;
         }
+
         ret = can_set_timing_data(dev, &timing_data);
         if (ret != 0) {
-            LOG_ERR("CAN %s: failed to set data timing (err=%d)", dev->name, ret);
+            LOG_ERR("CAN %s: set data timing failed (err=%d)", dev->name, ret);
             return ret;
         }
     }
@@ -299,17 +329,41 @@ static void _can_sp_listener_cb(const struct zbus_channel *const _p_chan)
 {
     const canfd_sp_t *p_msg = (const canfd_sp_t *)zbus_chan_const_msg(_p_chan);
 
-    for (uint8_t i = 0; i < NUM_CAN_CHANNELS; i++)
-    {
+    for (uint8_t i = 0; i < NUM_CAN_CHANNELS; i++) {
         const struct device *dev = can_contexts[i].p_can_dev;
         if (dev == NULL || !device_is_ready(dev)) continue;
 
-        if (p_msg->value[i] != can_contexts[i].sample_point)
+        float new_sp_nom  = p_msg->value[i];        
+        bool nom_changed  = (_sp_percent_to_permille(new_sp_nom)  != _sp_percent_to_permille(can_contexts[i].sample_point));
+#if defined(CONFIG_CAN_FD_MODE)        
+        float new_sp_data = p_msg->value[i + NUM_CAN_CHANNELS];
+        bool data_changed = (_sp_percent_to_permille(new_sp_data) != _sp_percent_to_permille(can_contexts[i].sample_point_data));
+#endif
+        if (false
+            || nom_changed 
+#if defined(CONFIG_CAN_FD_MODE)                    
+            || (data_changed && can_contexts[i].supports_fd)
+#endif
+        )
         {
-            can_contexts[i].sample_point = p_msg->value[i];
-
+            float prev_sp_nom  = can_contexts[i].sample_point;
+            can_contexts[i].sample_point      = new_sp_nom;
+#if defined(CONFIG_CAN_FD_MODE)
+            float prev_sp_data = can_contexts[i].sample_point_data;            
+            can_contexts[i].sample_point_data = new_sp_data;
+#endif
             can_stop(dev);
-            _apply_can_timings(&can_contexts[i]);
+            if (_apply_can_timings(&can_contexts[i]) != 0) 
+            {
+                /* При неудачном расчете таймингов откатываем на рабочие значения */
+                can_contexts[i].sample_point      = prev_sp_nom;
+                SERVER_CH_SET_NO_NOTIFY(can_contexts[i].sp_ch_id,      prev_sp_nom);
+#if defined(CONFIG_CAN_FD_MODE)
+                can_contexts[i].sample_point_data = prev_sp_data;
+                SERVER_CH_SET_NO_NOTIFY(can_contexts[i].sp_data_ch_id, prev_sp_data);
+#endif                          
+                _apply_can_timings(&can_contexts[i]);
+            }
 
             if (can_contexts[i].is_on) {
                 can_start(dev);
@@ -571,7 +625,10 @@ static int _dev_can_init(void)
 
         /* Синхронизируем начальные скорости из DTS в шину параметров */
         SERVER_CH_SET_NO_NOTIFY(can_contexts[i].baud_nom_id,  can_contexts[i].nominal_baud);
+#if defined(CONFIG_CAN_FD_MODE)
         SERVER_CH_SET_NO_NOTIFY(can_contexts[i].baud_data_id, can_contexts[i].data_baud);
+        SERVER_CH_SET_NO_NOTIFY(can_contexts[i].sp_data_ch_id, can_contexts[i].sample_point_data);
+#endif
         SERVER_CH_SET_NO_NOTIFY(can_contexts[i].sp_ch_id, can_contexts[i].sample_point);
 
         k_poll_event_init(&can_tx_poll_events[i],
@@ -604,7 +661,10 @@ SERVER_SETTING_CHANNEL_DEFINE(CAN1_SP, &can_sp_chan, CAN_IDX_1, FLOAT_DATA);
 SERVER_SETTING_CHANNEL_DEFINE(CAN1_STATE,     &can_state_chan,  CAN_IDX_1,                    BOOL_DATA);
 SERVER_SETTING_CHANNEL_DEFINE(CAN1_LIST,      &can_state_chan,  CAN_IDX_1 + NUM_CAN_CHANNELS, BOOL_DATA);
 SERVER_SETTING_CHANNEL_DEFINE(CAN1_BAUD_NOM,  &can_brate_chan,  CAN_IDX_1,                    UINT_DATA);
+#if defined(CONFIG_CAN_FD_MODE)
 SERVER_SETTING_CHANNEL_DEFINE(CAN1_BAUD_DATA, &can_brate_chan,  CAN_IDX_1 + NUM_CAN_CHANNELS, UINT_DATA);
+SERVER_SETTING_CHANNEL_DEFINE(CAN1_SP_DATA,   &can_sp_chan,     CAN_IDX_1 + NUM_CAN_CHANNELS, FLOAT_DATA);
+#endif
 SERVER_SETTING_CHANNEL_DEFINE(CAN1_STATUS,    &can_status_chan, CAN_IDX_1,                    UINT_DATA);
 #endif
 
@@ -615,7 +675,10 @@ SERVER_SETTING_CHANNEL_DEFINE(CAN2_SP, &can_sp_chan, CAN_IDX_2, FLOAT_DATA);
 SERVER_SETTING_CHANNEL_DEFINE(CAN2_STATE,     &can_state_chan,  CAN_IDX_2,                    BOOL_DATA);
 SERVER_SETTING_CHANNEL_DEFINE(CAN2_LIST,      &can_state_chan,  CAN_IDX_2 + NUM_CAN_CHANNELS, BOOL_DATA);
 SERVER_SETTING_CHANNEL_DEFINE(CAN2_BAUD_NOM,  &can_brate_chan,  CAN_IDX_2,                    UINT_DATA);
+#if defined(CONFIG_CAN_FD_MODE)
 SERVER_SETTING_CHANNEL_DEFINE(CAN2_BAUD_DATA, &can_brate_chan,  CAN_IDX_2 + NUM_CAN_CHANNELS, UINT_DATA);
+SERVER_SETTING_CHANNEL_DEFINE(CAN2_SP_DATA,   &can_sp_chan,     CAN_IDX_2 + NUM_CAN_CHANNELS, FLOAT_DATA);
+#endif
 SERVER_SETTING_CHANNEL_DEFINE(CAN2_STATUS,    &can_status_chan, CAN_IDX_2,                    UINT_DATA);
 #endif
 
@@ -626,7 +689,10 @@ SERVER_SETTING_CHANNEL_DEFINE(CAN3_SP, &can_sp_chan, CAN_IDX_3, FLOAT_DATA);
 SERVER_SETTING_CHANNEL_DEFINE(CAN3_STATE,     &can_state_chan,  CAN_IDX_3,                    BOOL_DATA);
 SERVER_SETTING_CHANNEL_DEFINE(CAN3_LIST,      &can_state_chan,  CAN_IDX_3 + NUM_CAN_CHANNELS, BOOL_DATA);
 SERVER_SETTING_CHANNEL_DEFINE(CAN3_BAUD_NOM,  &can_brate_chan,  CAN_IDX_3,                    UINT_DATA);
+#if defined(CONFIG_CAN_FD_MODE)
 SERVER_SETTING_CHANNEL_DEFINE(CAN3_BAUD_DATA, &can_brate_chan,  CAN_IDX_3 + NUM_CAN_CHANNELS, UINT_DATA);
+SERVER_SETTING_CHANNEL_DEFINE(CAN3_SP_DATA,   &can_sp_chan,     CAN_IDX_3 + NUM_CAN_CHANNELS, FLOAT_DATA);
+#endif
 SERVER_SETTING_CHANNEL_DEFINE(CAN3_STATUS,    &can_status_chan, CAN_IDX_3,                    UINT_DATA);
 #endif
 
