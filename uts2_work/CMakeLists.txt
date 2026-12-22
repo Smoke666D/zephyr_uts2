@@ -14,6 +14,15 @@ target_compile_definitions(app PRIVATE
     USE_FULL_ERROR_LIST=1
 )
 
+if(CONFIG_CAN)
+    target_sources(app PRIVATE
+        src/platform/deamons/fdcan.c        
+    )
+    # Если нужно, тут же можно добавить include-директории или defines:
+    # target_include_directories(app PRIVATE src/uts2/can_inc)
+endif()
+
+
 if(BOARD STREQUAL "uts2_motherboard")
     add_subdirectory(src/uts2)
 elseif(BOARD STREQUAL "iglax_x2")
