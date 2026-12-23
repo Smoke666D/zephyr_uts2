@@ -309,6 +309,16 @@ uart_detect: &usart2 {
 	status = "okay";
 };
 
+/ {
+    aliases {
+        /* Для платы с 4 каналами: */
+        lin-1 = &uart8;
+        lin-2 = &uart9;
+        lin-3 = &uart7;
+        lin-4 = &uart5;
+    };
+};
+
 &uart5 {
 	clocks = <&rcc STM32_CLOCK(APB1, 20)>,
 	         <&rcc STM32_SRC_PLL3_Q USART2345678_SEL(2)>;

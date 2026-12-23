@@ -1,10 +1,15 @@
+#include "scpi/scpi.h"
+#include "system_bus_model.h"
+#include "system_define.h"
+
 #include <stdbool.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
-
+#include <string.h>
+#include <zephyr/drivers/can.h>
 #include <zephyr/kernel.h>
-#include "spci_uts2.h"
-#include "system_bus_model.h"
+#include <zephyr/sys/util.h>
 
 scpi_result_t scpi_cmd_idn_q(scpi_t *context) {
     for (int i = 0; i < 4; i++) {

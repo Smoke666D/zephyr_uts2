@@ -27,6 +27,7 @@ target_sources(app PRIVATE
         src/platform/deamons/gpio_bus_ctrl.c               
         src/platform/deamons/uart.c               
         src/platform/SCPI/scpi_uart.c               
+        src/platform/SCPI/common.c               
     )
 target_include_directories(app PRIVATE src/platform/deamons)
 
