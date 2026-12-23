@@ -2,7 +2,7 @@
   "zephyr-workbench.build.configurations": [
     {
       "name": "primary",
-      "board": "uts2_motherboard",
+      "board": "iglax_x2",
       "active": "true"
     }
   ],
@@ -12,5 +12,7 @@
   "zephyr-workbench.intellisense.provider": "cpptools",
   "cmake.configureOnOpen": false,
   "cmake.enableAutomaticKitScan": false,
-  "terminal.integrated.stickyScroll.enabled": false
+  "terminal.integrated.stickyScroll.enabled": false,
+  "cmake.ignoreCMakeListsMissing": true,
+  "cmake.sourceDirectory": "${workspaceFolder}/nonexistent"
 }

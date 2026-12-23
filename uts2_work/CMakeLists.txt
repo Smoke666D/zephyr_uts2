@@ -23,6 +23,10 @@ if(CONFIG_CAN)
      target_include_directories(app PRIVATE src/platform/SCPI)
 endif()
 
+target_sources(app PRIVATE
+        src/platform/deamons/gpio_bus_ctrl.c               
+    )
+target_include_directories(app PRIVATE src/platform/deamons)
 
 if(BOARD STREQUAL "uts2_motherboard")
     add_subdirectory(src/uts2)
