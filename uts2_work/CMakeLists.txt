@@ -17,9 +17,10 @@ target_compile_definitions(app PRIVATE
 if(CONFIG_CAN)
     target_sources(app PRIVATE
         src/platform/deamons/fdcan.c        
+        src/platform/SCPI/scpi_can.c        
     )
     # Если нужно, тут же можно добавить include-директории или defines:
-    # target_include_directories(app PRIVATE src/uts2/can_inc)
+     target_include_directories(app PRIVATE src/platform/SCPI)
 endif()
 
 

@@ -5,6 +5,6 @@
 #include "output.h"
 #include "sense.h"
 #include "input.h"
-#include "can.h"
+#include "scpi_can.h"
 #include "sense.h"
 #include "uart.h"

@@ -110,7 +110,7 @@ typedef struct {
     SYSTEM_BUS_ID                      baud_nom_id;
 #if defined(CONFIG_CAN_FD_MODE)
     SYSTEM_BUS_ID                      baud_data_id;
-    SYSTEM_BUS_ID                      sp_data_id;
+    SYSTEM_BUS_ID                      sp_data_ch_id;
     float                              data_sample_point; 
 #endif
     uint32_t                           nominal_baud;
@@ -179,8 +179,8 @@ static can_tx_ctx_t can_contexts[NUM_CAN_CHANNELS] =
         .baud_nom_id    = CAN1_BAUD_NOM,
 #if defined(CONFIG_CAN_FD_MODE)
         .baud_data_id   = CAN1_BAUD_DATA,
-        .sp_data_id;    = CNA1_SP_DATA,
-        .sample_point_data = CAN_DT_DATA_SAMPLE_POINT(CAN1_NODE);
+        .sp_data_ch_id  = CAN1_SP_DATA,
+        .data_sample_point = CAN_DT_DATA_SAMPLE_POINT(CAN1_NODE),
 #endif
         .nominal_baud   = DT_PROP_OR(CAN1_NODE, bitrate, 500000),
         .data_baud      = CAN_DT_DATA_BAUD(CAN1_NODE),
@@ -200,8 +200,8 @@ static can_tx_ctx_t can_contexts[NUM_CAN_CHANNELS] =
         .baud_nom_id    = CAN2_BAUD_NOM,
 #if defined(CONFIG_CAN_FD_MODE)
         .baud_data_id   = CAN2_BAUD_DATA,
-        .sp_data_id;    = CNA2_SP_DATA,
-        .sample_point_data = CAN_DT_DATA_SAMPLE_POINT(CAN2_NODE);
+        .sp_data_ch_id  = CAN2_SP_DATA,
+        .data_sample_point = CAN_DT_DATA_SAMPLE_POINT(CAN2_NODE),
 #endif
         .nominal_baud   = DT_PROP_OR(CAN2_NODE, bitrate, 500000),
         .data_baud      = CAN_DT_DATA_BAUD(CAN2_NODE),
@@ -221,8 +221,8 @@ static can_tx_ctx_t can_contexts[NUM_CAN_CHANNELS] =
         .baud_nom_id    = CAN3_BAUD_NOM,
 #if defined(CONFIG_CAN_FD_MODE)
         .baud_data_id   = CAN3_BAUD_DATA,
-        .sp_data_id;    = CNA3_SP_DATA,
-        .sample_point_data = CAN_DT_DATA_SAMPLE_POINT(CAN3_NODE);
+        .sp_data_ch_id  = CAN3_SP_DATA,
+        .data_sample_point = CAN_DT_DATA_SAMPLE_POINT(CAN3_NODE),
 #endif
         .nominal_baud   = DT_PROP_OR(CAN3_NODE, bitrate, 500000),
         .data_baud      = CAN_DT_DATA_BAUD(CAN3_NODE),
@@ -305,12 +305,12 @@ static int _apply_can_timings(const can_tx_ctx_t *const _p_ctx)
     #if defined(CONFIG_CAN_FD_MODE)
     if (_p_ctx->supports_fd && _p_ctx->data_baud > 0) {
         struct can_timing timing_data = {0};
-        uint16_t          sp_data = _sp_percent_to_permille(_p_ctx->sample_point_data);
+        uint16_t          sp_data = _sp_percent_to_permille(_p_ctx->data_sample_point);
 
         ret = can_calc_timing_data(dev, &timing_data, _p_ctx->data_baud, sp_data);
         if (ret < 0) {
             LOG_ERR("CAN %s: calc data timing failed (baud=%u, sp_data=%.1f%%, err=%d)",
-                    dev->name, _p_ctx->data_baud, (double)_p_ctx->sample_point_data, ret);
+                    dev->name, _p_ctx->data_baud, (double)_p_ctx->data_sample_point, ret);
             return ret;
         }
 
@@ -337,7 +337,7 @@ static void _can_sp_listener_cb(const struct zbus_channel *const _p_chan)
         bool nom_changed  = (_sp_percent_to_permille(new_sp_nom)  != _sp_percent_to_permille(can_contexts[i].sample_point));
 #if defined(CONFIG_CAN_FD_MODE)        
         float new_sp_data = p_msg->value[i + NUM_CAN_CHANNELS];
-        bool data_changed = (_sp_percent_to_permille(new_sp_data) != _sp_percent_to_permille(can_contexts[i].sample_point_data));
+        bool data_changed = (_sp_percent_to_permille(new_sp_data) != _sp_percent_to_permille(can_contexts[i].data_sample_point));
 #endif
         if (false
             || nom_changed 
@@ -349,8 +349,8 @@ static void _can_sp_listener_cb(const struct zbus_channel *const _p_chan)
             float prev_sp_nom  = can_contexts[i].sample_point;
             can_contexts[i].sample_point      = new_sp_nom;
 #if defined(CONFIG_CAN_FD_MODE)
-            float prev_sp_data = can_contexts[i].sample_point_data;            
-            can_contexts[i].sample_point_data = new_sp_data;
+            float prev_sp_data = can_contexts[i].data_sample_point;            
+            can_contexts[i].data_sample_point = new_sp_data;
 #endif
             can_stop(dev);
             if (_apply_can_timings(&can_contexts[i]) != 0) 
@@ -359,7 +359,7 @@ static void _can_sp_listener_cb(const struct zbus_channel *const _p_chan)
                 can_contexts[i].sample_point      = prev_sp_nom;
                 SERVER_CH_SET_NO_NOTIFY(can_contexts[i].sp_ch_id,      prev_sp_nom);
 #if defined(CONFIG_CAN_FD_MODE)
-                can_contexts[i].sample_point_data = prev_sp_data;
+                can_contexts[i].data_sample_point = prev_sp_data;
                 SERVER_CH_SET_NO_NOTIFY(can_contexts[i].sp_data_ch_id, prev_sp_data);
 #endif                          
                 _apply_can_timings(&can_contexts[i]);
@@ -627,7 +627,7 @@ static int _dev_can_init(void)
         SERVER_CH_SET_NO_NOTIFY(can_contexts[i].baud_nom_id,  can_contexts[i].nominal_baud);
 #if defined(CONFIG_CAN_FD_MODE)
         SERVER_CH_SET_NO_NOTIFY(can_contexts[i].baud_data_id, can_contexts[i].data_baud);
-        SERVER_CH_SET_NO_NOTIFY(can_contexts[i].sp_data_ch_id, can_contexts[i].sample_point_data);
+        SERVER_CH_SET_NO_NOTIFY(can_contexts[i].sp_data_ch_id, can_contexts[i].data_sample_point);
 #endif
         SERVER_CH_SET_NO_NOTIFY(can_contexts[i].sp_ch_id, can_contexts[i].sample_point);
 

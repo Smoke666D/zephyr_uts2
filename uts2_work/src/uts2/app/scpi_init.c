@@ -25,7 +25,6 @@
 #include "app_worker.h"
 #include "scpi/scpi.h"
 #include "scpi/ieee488.h"
-#include "can_fd.h"
 #include "spci_uts2.h"
 #include "system_bus_model.h"
 
@@ -239,6 +238,7 @@ static scpi_result_t _scpi_reset(scpi_t *_context)
     cmd_out_reset(_context);
     cmd_source_reset(_context);
     cmd_monitor_reset(_context);
+    cmd_can_reset(_context);
     return SCPI_RES_OK;
 }
 

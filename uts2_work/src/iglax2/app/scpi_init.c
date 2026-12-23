@@ -93,18 +93,24 @@ static const scpi_command_t scpi_commands[] =
     { .pattern = "INPut:DIN:PULLup",             .callback = cmd_input_din_pullup,  }, 
     { .pattern = "INPut:DIN:PULLup?",           .callback = cmd_input_din_pullup_q, }, 
 
-
-    { .pattern = "SENSe:VOLTage[:DC]?",         .callback = cmd_sense_voltage_q     },
-    { .pattern = "MEASure:VOLTage[:DC]?",       .callback = cmd_sense_voltage_q     },
-      //  { .pattern = "CAN:BAUDrate",             .callback = cmd_can_baud,             },
-  //  { .pattern = "CAN:BAUDrate?",            .callback = cmd_can_baud_q,            },
-   // { .pattern = "CAN:MODE",                 .callback = cmd_can_mode,              },
-    { .pattern = "CAN[:STATe]",              .callback = cmd_can_state,             },
-    { .pattern = "CAN:TRANsmit",             .callback = cmd_can_transmit,          },
-    { .pattern = "CAN:RECEive?",             .callback = cmd_can_receive_q          },
-    { .pattern = "CAN:COUNt?",               .callback = cmd_can_count_q,           },
-    { .pattern = "CAN:CLEar",                .callback = cmd_can_clear,             },
-  //  { .pattern = "CAN:STATus?",              .callback = cmd_can_status_q,          },
+#if (SCPI_CAN_ENABLED == 1)
+    { .pattern = "CAN:BAUDrate",           .callback = cmd_can_baud           },
+    { .pattern = "CAN:BAUDrate?",          .callback = cmd_can_baud_q         },
+    { .pattern = "CAN:SAMPlepoint",        .callback = cmd_can_sample_point   },
+    { .pattern = "CAN:SAMPlepoint?",       .callback = cmd_can_sample_point_q },
+    { .pattern = "CAN:LISTen[:STATe]",     .callback = cmd_can_listen         },
+    { .pattern = "CAN:LISTen[:STATe]?",    .callback = cmd_can_listen_q       },
+    { .pattern = "CAN[:STATe]",            .callback = cmd_can_state          },
+    { .pattern = "CAN:TRANsmit",           .callback = cmd_can_transmit       },
+#if defined(CONFIG_CAN_FD_MODE)
+    { .pattern = "CAN:TRANsmit:FD",        .callback = cmd_can_transmit_fd    },
+#endif
+    { .pattern = "CAN:RECEive?",           .callback = cmd_can_receive_q      },
+    { .pattern = "CAN:COUNt?",             .callback = cmd_can_count_q        },
+    { .pattern = "CAN:CLEar",              .callback = cmd_can_clear          },
+    { .pattern = "CAN:STATus?",            .callback = cmd_can_status_q       },
+    { .pattern = "CAN:RESet",              .callback = cmd_can_reset           },
+#endif
 
     { .pattern = "UART:TRANsmit",           .callback = cmd_uart_transmit,    },
     { .pattern = "UART:RECEive?",           .callback = cmd_uart_receive_q,   },
@@ -178,7 +184,10 @@ static int _scpi_error(scpi_t *_context, int_fast16_t _err)
 
 static scpi_result_t _scpi_reset(scpi_t *_context) 
 {
-    ARG_UNUSED(_context);
+    
+  #if (SCPI_CAN_ENABLED == 1)
+    cmd_can_reset(_context); // <--- Сброс CAN при получении *RST
+#endif
     return SCPI_RES_OK;
 }
 
