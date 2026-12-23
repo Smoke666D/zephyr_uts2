@@ -87,13 +87,12 @@ typedef enum
     HARDWARE_ERROR_REGISTER1,
     HARDWARE_ERROR_REGISTER2,
     HARDWARE_ERROR_REGISTER3,
-   CAN1_LIST,
+    CAN1_LIST,
     CAN2_LIST,
     CAN3_LIST,
     CAN1_BAUD_NOM,
     CAN2_BAUD_NOM,
     CAN3_BAUD_NOM,
-
     CAN1_SP,
     CAN2_SP,
     CAN3_SP,
@@ -113,6 +112,14 @@ typedef enum
     LIN1_RX,
     LIN2_TX,
     LIN2_RX,
+    LIN1_BAUD,
+    LIN2_BAUD,
+    LIN1_PARITY,
+    LIN2_PARITY,
+    LIN1_STOP,
+    LIN2_STOP,
+    LIN1_DATA_BITS,
+    LIN2_DATA_BITS,
     /* Сюда в будущем можно добавлять любые другие параметры других модулей */
     SYSTEM_BUS_COUNT
 } SYSTEM_BUS_ID;

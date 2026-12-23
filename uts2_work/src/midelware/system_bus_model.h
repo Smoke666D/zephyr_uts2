@@ -68,6 +68,7 @@ typedef enum
   QUEUE_DATA,
   BOOL_DATA,
   UINT_DATA,
+  HWORD_DATA,
   FLOAT_DATA,
   CAN_MSG_DATA,
 } SYSTEM_BUS_DATA_TYPE;
@@ -209,7 +210,7 @@ int bus_set_bool(SYSTEM_BUS_ID id, bool _val, bool notifycation);
 #define SERVER_CH_SET_NO_NOTIFY(id, val) _Generic((val),\
         uint32_t:   bus_set_u32(id, val, false),     \
         float:      bus_set_float(id, val, false),    \
-        bool:       bus_set_bool(id, val, false)     \
+        bool:       bus_set_bool(id, val, false)      \
     )
 
 
@@ -222,7 +223,6 @@ int server_get_real_fast(SYSTEM_BUS_ID id, float * _val);
 int bus_get_bool(SYSTEM_BUS_ID id, bool * _val);
 int bus_get_u32(SYSTEM_BUS_ID id,  uint32_t * _val);
 int bus_get_real(SYSTEM_BUS_ID id, float * _val);
-
 
 
 // 2. Пишем макрос, который смотрит на тип указателя `val`
@@ -283,7 +283,7 @@ int bus_set_uart(SYSTEM_BUS_ID id,  uint8_t * _val);
 
 
 int bus_get_can(SYSTEM_BUS_ID id,  system_can_message_t * _val);
-int bus_get_uart(SYSTEM_BUS_ID id,  uint8_t * _val);
+int bus_get_uart(SYSTEM_BUS_ID id, uint8_t * _val);
 
 #define SYSTEM_BUS_GET_P(id, val) _Generic(*(val), \
     system_can_message_t: bus_get_can,             \

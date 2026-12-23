@@ -7,4 +7,4 @@
 #include "input.h"
 #include "scpi_can.h"
 #include "sense.h"
-#include "uart.h"
+#include "scpi_uart.h"

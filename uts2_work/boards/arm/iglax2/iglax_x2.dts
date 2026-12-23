@@ -229,6 +229,16 @@ zephyr_udc0: &usbotg_fs {
     bitrate = <500000>;
 };
 
+
+/ {
+    aliases {
+        lin-1 = &uart5;
+        lin-2 = &usart6;
+    };
+};
+
+
+
 &usart6 {
 	pinctrl-0 = <&usart6_tx_pc6 &usart6_rx_pc7>;
 	pinctrl-names = "default";

@@ -291,6 +291,33 @@ int bus_get_bool(SYSTEM_BUS_ID id, bool *_val)
     return 0;
 }
 
+
+int bus_get_u8(SYSTEM_BUS_ID id, uint8_t * _val)
+{
+    const struct system_bus_handler *handler;
+    void *raw_msg;
+
+    if (_val == NULL) 
+    {
+        return -EINVAL;
+    }
+
+    if (!_validate_and_claim_handler(id, UINT_DATA,&handler, &raw_msg)) 
+    {
+        return -ENODEV;
+    }
+
+    // Читаем данные
+    const uint8_t *msg = (const uint8_t *)raw_msg;
+    *_val = msg[handler->system_index];
+
+    // Освобождаем канал
+    zbus_chan_finish(handler->channel);
+    return 0;
+
+}
+
+
 int bus_get_u32(SYSTEM_BUS_ID id, uint32_t * _val)
 {
     const struct system_bus_handler *handler;
@@ -337,6 +364,29 @@ int bus_get_real(SYSTEM_BUS_ID id, float * _val)
 
     // Освобождаем канал
     zbus_chan_finish(handler->channel);
+    return 0;
+
+}
+
+int bus_set_u8(SYSTEM_BUS_ID id, bool _val, bool notifycation)
+{
+    const struct system_bus_handler *handler;
+    void *raw_msg;
+
+    if (!_validate_and_claim_handler(id, UINT_DATA,&handler, &raw_msg)) {
+        return -ENODEV;
+    }
+
+    uint8_t *msg = (uint8_t *)raw_msg;
+    msg[handler->system_index] = _val;
+
+    // Освобождаем канал и уведомляем подписчиков Zbus
+    zbus_chan_finish(handler->channel);
+    if (notifycation)
+    {
+        zbus_chan_notify(handler->channel, K_NO_WAIT);
+    }
+
     return 0;
 
 }
