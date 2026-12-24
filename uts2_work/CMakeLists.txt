@@ -23,14 +23,19 @@ if(CONFIG_CAN)
      target_include_directories(app PRIVATE src/platform/SCPI)
 endif()
 
+
+file(GLOB SERVER_SRCS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/platform/server/*.c")
+
 target_sources(app PRIVATE
         src/platform/deamons/gpio_bus_ctrl.c               
-        src/platform/deamons/uart.c               
+        src/platform/deamons/uart.c     
+        src/platform/SCPI/scpi_func.c                    
         src/platform/SCPI/scpi_uart.c               
-        src/platform/SCPI/common.c               
+        src/platform/SCPI/common.c      
+        ${SERVER_SRCS}           
     )
 target_include_directories(app PRIVATE src/platform/deamons)
-
+target_include_directories(app PRIVATE src/platform/server)
 
 if(BOARD STREQUAL "uts2_motherboard")
     add_subdirectory(src/uts2)

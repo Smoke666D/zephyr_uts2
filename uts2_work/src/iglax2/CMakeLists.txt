@@ -9,7 +9,6 @@ target_include_directories(app PRIVATE
 
 file(GLOB_RECURSE APP_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_SOURCE_DIR}/src/iglax2/*.c"       
-    "${CMAKE_SOURCE_DIR}/src/midelware/*.c"  
     "${CMAKE_SOURCE_DIR}/src/lib/scpi/libscpi/src/*.c"
     "${CMAKE_SOURCE_DIR}/src/iglax2/spci_interface/*.c"
     "${CMAKE_SOURCE_DIR}/src/iglax2/app/*.c"
