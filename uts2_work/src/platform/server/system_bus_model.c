@@ -1,661 +1,738 @@
-#include <stdint.h>
-#include <stdbool.h>
-#include <zephyr/kernel.h>
-#include <zephyr/sys/iterable_sections.h>
+/**
+ *  @file       system_bus_model.c
+ *  @headerfile system_bus_model.h
+ *
+ *  @brief      Оптимизированная реализация системной шины параметров поверх Zbus и k_msgq
+ *  @details    Поддерживает типы bool, uint8_t, uint16_t, uint32_t, float, а также CAN/UART.
+ *              Разделяет потоковые вызовы (с zbus_chan_claim) и вызовы из слушателей Zbus
+ *              (*_from_listener — без claim/finish/notify). Сохранена обратная совместимость.
+ */
+
+/***************************************************************************************************
+ *                                          INCLUDED FILES
+ **************************************************************************************************/
 #include "system_bus_model.h"
 #include "system_define.h"
 
+#include <errno.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <string.h>
+#include <zephyr/kernel.h>
+#include <zephyr/sys/iterable_sections.h>
 
-/* Автогенерация этих символов гарантирована линкером GNU ld */
+/***************************************************************************************************
+ *                                          PRIVATE DATA
+ **************************************************************************************************/
+
 extern const struct system_bus_handler __start_param_routes[];
 extern const struct system_bus_handler __stop_param_routes[];
 
-/* RAM-кэш указателей на структуры обработчиков в ROM */
-static const struct system_bus_handler *cache[SYSTEM_BUS_COUNT];// __dtcm_bss_section;
+/* RAM-кэш указателей на дескрипторы в ROM */
+static const struct system_bus_handler *cache[SYSTEM_BUS_COUNT];
 
-/**
- * @brief Функция автоинициализации кэша (вызывается до старта планировщика)
- */
+/***************************************************************************************************
+ *                                     INTERNAL CORE HELPERS
+ **************************************************************************************************/
+
 static int system_bus_cache_init(void)
 {
-
-    for (const struct system_bus_handler *handler = __start_param_routes;
-         handler < __stop_param_routes;
-         handler++) 
-    {         
-        if (handler->bus_id < SYSTEM_BUS_COUNT) 
+    for (const struct system_bus_handler *p_handler = __start_param_routes;
+         p_handler < __stop_param_routes;
+         p_handler++)
+    {
+        if (p_handler->bus_id < SYSTEM_BUS_COUNT)
         {
-            cache[handler->bus_id] = handler;
+            cache[p_handler->bus_id] = p_handler;
         }
     }
     return 0;
 }
 
+SYS_INIT(system_bus_cache_init, SERVER_INIT_LEVEL, SERVER_INIT_PRIOR);
 
-static inline const struct system_bus_handler * _get_valid_handler(SYSTEM_BUS_ID id)
+static inline const struct system_bus_handler *_get_handler(SYSTEM_BUS_ID _id)
 {
-    // 1. Проверка границ массива кэша
-    if (id >= SYSTEM_BUS_COUNT)
+    if (_id >= SYSTEM_BUS_COUNT)
     {
         return NULL;
     }
-
-    const struct system_bus_handler *handler = cache[id];
-
-    // 2. Проверка, что хендлер существует и у него задан валидный канал
-    if (handler == NULL)        
-    {
-        return NULL;
-    }
-
-    return handler;
+    return cache[_id];
 }
 
-
-
-
-    
-/* Внутренний помощник для валидации и получения доступа к каналу */
-static inline bool _validate_and_claim_handler(SYSTEM_BUS_ID id, SYSTEM_BUS_DATA_TYPE _type, const struct system_bus_handler **out_handler, void **out_msg)
+static inline bool _check_bounds(const struct zbus_channel *const _p_chan,
+                                 const uint32_t                   _index,
+                                 const size_t                     _elem_size)
 {
-    if (id >= SYSTEM_BUS_COUNT) {
-        return false;
-    }
-
-    // Проверяем что декспритор канала существует и канал нужного типа
-    const struct system_bus_handler *handler = cache[id];
-    if (handler == NULL || handler->channel_type != _type) {
-        return false;
-    }
-
-    // Проверям что индекс канал не больше чем его размер
-    size_t msg_size = zbus_chan_msg_size(handler->channel);
-    if ((handler->system_index + 1) * sizeof(bool) > msg_size) {
-        return false;
-    }
-
-    // Захватываем данные канала Zbus с таймаутом
-    if (zbus_chan_claim(handler->channel, K_MSEC(10)) != 0) {
-        return false;
-    }
-
-    *out_handler = handler;
-    *out_msg = zbus_chan_msg(handler->channel);
-    return true;
+    return (_index < (zbus_chan_msg_size(_p_chan) / _elem_size));
 }
 
-
-int bus_set_uart(SYSTEM_BUS_ID id,  uint8_t * _val)
+static int _sys_bus_get_raw(SYSTEM_BUS_ID       _id,
+                            sys_bus_data_type_t _expected_type,
+                            size_t              _elem_size,
+                            void               *_p_out,
+                            bool                _from_listener,
+                            k_timeout_t         _tmo)
 {
-    const struct system_bus_handler *handler = _get_valid_handler(id);
-    if (false
-        || handler == NULL 
-        || _val == NULL
-    ) 
+    const struct system_bus_handler *p_handler = _get_handler(_id);
+    const void                      *p_raw_msg = NULL;
+    int                              ret       = 0;
+
+    if (_p_out == NULL)
     {
         return -EINVAL;
-    }          
-    
-    if (handler->queue == NULL) 
-    {
-        return -ENODEV; // У этого канала нет очереди (например, это чистый датчик)
     }
-    struct k_msgq *target_queue = (struct k_msgq *)handler->queue;
-    uint8_t _request = *_val;
- 
-    return k_msgq_put(target_queue, &_request, K_MSEC(10));  
-}
 
-
-int bus_set_can(SYSTEM_BUS_ID id,  system_can_message_t * _val)
-{
-    const struct system_bus_handler *handler = _get_valid_handler(id);
-    if (false
-        || handler == NULL 
-        || _val == NULL
-    ) 
-    {
-        return -EINVAL;
-    }          
-    
-    if (handler->queue == NULL) 
-    {
-        return -ENODEV; // У этого канала нет очереди (например, это чистый датчик)
-    }
-    struct k_msgq *target_queue = (struct k_msgq *)handler->queue;
-    system_can_message_t _request = *_val;
- 
-    return k_msgq_put(target_queue, &_request, K_MSEC(10));  
-}
-
-
-int bus_get_uart(SYSTEM_BUS_ID id,  uint8_t * _val)
-{
-const struct system_bus_handler *handler = _get_valid_handler(id);
-    if (false
-        || handler == NULL 
-        || _val == NULL
-    ) 
-    {
-        return -EINVAL;
-    } 
-     const uint8_t *channel_msg = (const uint8_t *)zbus_chan_msg(handler->channel);
-    if (channel_msg == NULL)
-    {
-        return -ENODEV;
-    }   
-     *_val = *channel_msg;  
-    return 0;
-
-}
-
-
-int bus_get_can(SYSTEM_BUS_ID id,  system_can_message_t * _val)
-{
-
-const struct system_bus_handler *handler = _get_valid_handler(id);
-    if (false
-        || handler == NULL 
-        || _val == NULL
-    ) 
-    {
-        return -EINVAL;
-    } 
-     const system_can_message_t *channel_msg = (const system_can_message_t *)zbus_chan_msg(handler->channel);
-    if (channel_msg == NULL)
-    {
-        return -ENODEV;
-    }   
-     *_val = *channel_msg;  
-    return 0;
-}
-
-
-int serever_set_bool(SYSTEM_BUS_ID id, bool _val, struct k_sem * sync, uint8_t * ret)
-{
-    if (id >= SYSTEM_BUS_COUNT) 
-    {
-        return -ENODEV;;
-    }
-    // Проверяем что декспритор канала существует и канал нужного типа
-    const struct system_bus_handler *handler = cache[id];
-    if (false 
-        || handler == NULL 
-        || handler->channel_type != BOOL_DATA       
-    ) 
+    if ((p_handler == NULL)
+        || (p_handler->channel == NULL)
+        || (p_handler->channel_type != _expected_type)
+       )
     {
         return -ENODEV;
     }
 
-    struct k_msgq *target_queue = (struct k_msgq *)handler->channel->user_data;
-    if (target_queue == NULL) {
-        return -ENODEV; // У этого канала нет очереди (например, это чистый датчик)
+    if (!_check_bounds(p_handler->channel, p_handler->system_index, _elem_size))
+    {
+        return -ERANGE;
     }
 
-    struct server_request _request =
+    if (!_from_listener)
     {
-        .response = ret,
-        .sync = sync,
-        .value.sd_bool = _val,
-        .id  = id,        
+        ret = zbus_chan_claim(p_handler->channel, _tmo);
+        if (ret != 0)
+        {
+            return ret;
+        }
+    }
+
+    p_raw_msg = zbus_chan_const_msg(p_handler->channel);
+    if (p_raw_msg != NULL)
+    {
+        memcpy(_p_out,
+               (const uint8_t *)p_raw_msg + ((size_t)p_handler->system_index * _elem_size),
+               _elem_size);
+    }
+    else
+    {
+        ret = -ENODEV;
+    }
+
+    if (!_from_listener)
+    {
+        (void)zbus_chan_finish(p_handler->channel);
+    }
+
+    return ret;
+}
+
+static int _sys_bus_set_raw(SYSTEM_BUS_ID       _id,
+                            sys_bus_data_type_t _expected_type,
+                            size_t              _elem_size,
+                            const void         *_p_in,
+                            bool                _notify,
+                            bool                _from_listener)
+{
+    const struct system_bus_handler *p_handler = _get_handler(_id);
+    void                            *p_raw_msg = NULL;
+    int                              ret       = 0;
+
+    if (_p_in == NULL)
+    {
+        return -EINVAL;
+    }
+
+    if ((p_handler == NULL)
+        || (p_handler->channel == NULL)
+        || (p_handler->channel_type != _expected_type)
+       )
+    {
+        return -ENODEV;
+    }
+
+    if (!_check_bounds(p_handler->channel, p_handler->system_index, _elem_size))
+    {
+        return -ERANGE;
+    }
+
+    if (!_from_listener)
+    {
+        ret = zbus_chan_claim(p_handler->channel, SYS_BUS_DEFAULT_TMO);
+        if (ret != 0)
+        {
+            return ret;
+        }
+    }
+
+    p_raw_msg = zbus_chan_msg(p_handler->channel);
+    if (p_raw_msg != NULL)
+    {
+        memcpy((uint8_t *)p_raw_msg + ((size_t)p_handler->system_index * _elem_size),
+               _p_in,
+               _elem_size);
+    }
+    else
+    {
+        ret = -ENODEV;
+    }
+
+    if (!_from_listener)
+    {
+        (void)zbus_chan_finish(p_handler->channel);
+        if ((ret == 0) && _notify)
+        {
+            ret = zbus_chan_notify(p_handler->channel, K_NO_WAIT);
+        }
+    }
+
+    return ret;
+}
+
+static int _sys_bus_modify_bits_u32(SYSTEM_BUS_ID _id,
+                                    uint32_t      _set_mask,
+                                    uint32_t      _clear_mask,
+                                    bool          _only_if_changed,
+                                    bool          _from_listener)
+{
+    const struct system_bus_handler *p_handler = _get_handler(_id);
+    void                            *p_raw_msg = NULL;
+    uint8_t                         *p_slot    = NULL;
+    uint32_t                         old_val   = 0;
+    uint32_t                         new_val   = 0;
+    bool                             changed   = false;
+    int                              ret       = 0;
+
+    if ((p_handler == NULL)
+        || (p_handler->channel == NULL)
+        || (p_handler->channel_type != SYS_BUS_TYPE_U32)
+       )
+    {
+        return -ENODEV;
+    }
+
+    if (!_check_bounds(p_handler->channel, p_handler->system_index, sizeof(uint32_t)))
+    {
+        return -ERANGE;
+    }
+
+    if (!_from_listener)
+    {
+        ret = zbus_chan_claim(p_handler->channel, SYS_BUS_DEFAULT_TMO);
+        if (ret != 0)
+        {
+            return ret;
+        }
+    }
+
+    p_raw_msg = zbus_chan_msg(p_handler->channel);
+    if (p_raw_msg != NULL)
+    {
+        p_slot = (uint8_t *)p_raw_msg + ((size_t)p_handler->system_index * sizeof(uint32_t));
+        memcpy(&old_val, p_slot, sizeof(old_val));
+        new_val = (old_val | _set_mask) & ~_clear_mask;
+        changed = (new_val != old_val);
+
+        if (changed)
+        {
+            memcpy(p_slot, &new_val, sizeof(new_val));
+        }
+    }
+    else
+    {
+        ret = -ENODEV;
+    }
+
+    if (!_from_listener)
+    {
+        (void)zbus_chan_finish(p_handler->channel);
+        if ((ret == 0) && (changed || !_only_if_changed))
+        {
+            ret = zbus_chan_notify(p_handler->channel, K_NO_WAIT);
+        }
+    }
+
+    return ret;
+}
+
+static int _sys_bus_req_raw(SYSTEM_BUS_ID       _id,
+                            sys_bus_data_type_t _expected_type,
+                            server_data_t       _val,
+                            struct k_sem       *_p_sync,
+                            uint8_t            *_p_ret,
+                            k_timeout_t         _tmo)
+{
+    const struct system_bus_handler *p_handler = _get_handler(_id);
+    struct k_msgq                   *p_queue   = NULL;
+
+    if ((p_handler == NULL)
+        || (p_handler->channel == NULL)
+        || (p_handler->channel_type != _expected_type)
+       )
+    {
+        return -ENODEV;
+    }
+
+    p_queue = (struct k_msgq *)p_handler->channel->user_data;
+    if (p_queue == NULL)
+    {
+        return -ENODEV;
+    }
+
+    struct server_request req = {
+        .value    = _val,
+        .id       = _id,
+        .sync     = _p_sync,
+        .response = _p_ret,
     };
-    
-    return k_msgq_put(target_queue, &_request, K_MSEC(10));
-    
+
+    return k_msgq_put(p_queue, &req, _tmo);
 }
 
- int serever_set_u32(SYSTEM_BUS_ID id, uint32_t _val,struct k_sem * sync, uint8_t * ret)
- {
-         if (id >= SYSTEM_BUS_COUNT) 
-    {
-        return -ENODEV;;
-    }
-    // Проверяем что декспритор канала существует и канал нужного типа
-    const struct system_bus_handler *handler = cache[id];
-    if (false 
-        || handler == NULL 
-        || handler->channel_type != UINT_DATA      
-    ) 
-    {
-        return -ENODEV;
-    }
-
-    struct k_msgq *target_queue = (struct k_msgq *)handler->channel->user_data;
-    if (target_queue == NULL) {
-        return -ENODEV; // У этого канала нет очереди (например, это чистый датчик)
-    }
-
-    struct server_request _request =
-    {
-        .response = ret,
-        .sync = sync,
-        .value.sd_uint = _val,
-        .id  = id,        
-    };
-    return k_msgq_put(target_queue, &_request, K_MSEC(10));
- }
- int serever_set_real(SYSTEM_BUS_ID id, float _val,struct k_sem * sync, uint8_t * ret)
- {
-     if (id >= SYSTEM_BUS_COUNT) 
-    {
-        return -ENODEV;;
-    }
-    // Проверяем что декспритор канала существует и канал нужного типа
-    const struct system_bus_handler *handler = cache[id];
-    if (false 
-        || handler == NULL 
-        || handler->channel_type != FLOAT_DATA       
-    ) 
-    {
-        return -ENODEV;
-    }
-
-    struct k_msgq *target_queue = (struct k_msgq *)handler->channel->user_data;
-    if (target_queue == NULL) {
-        return -ENODEV; // У этого канала нет очереди (например, это чистый датчик)
-    }
-
-    struct server_request _request =
-    {
-        .response = ret,
-        .sync = sync,
-        .value.sd_float = _val,
-        .id  = id,        
-    };
-    return k_msgq_put(target_queue, &_request, K_MSEC(10));
-
- }
- 
-
-int bus_get_bool(SYSTEM_BUS_ID id, bool *_val)
+static int _sys_bus_queue_put_raw(SYSTEM_BUS_ID _id,
+                                  const void   *_p_val,
+                                  size_t        _elem_size,
+                                  k_timeout_t   _tmo)
 {
-    const struct system_bus_handler *handler;
-    void *raw_msg;
+    const struct system_bus_handler *p_handler = _get_handler(_id);
+    struct k_msgq                   *p_queue   = NULL;
 
-    if (_val == NULL) 
+    if (_p_val == NULL)
     {
         return -EINVAL;
     }
 
-    if (!_validate_and_claim_handler(id, BOOL_DATA,&handler, &raw_msg)) 
+    if ((p_handler == NULL) || (p_handler->queue == NULL))
     {
         return -ENODEV;
     }
 
-    // Читаем данные
-    const bool *msg = (const bool *)raw_msg;
-    *_val = msg[handler->system_index];
+    p_queue = (struct k_msgq *)p_handler->queue;
+    if (p_queue->msg_size != _elem_size)
+    {
+        return -EMSGSIZE;
+    }
 
-    // Освобождаем канал
-    zbus_chan_finish(handler->channel);
-    return 0;
+    return k_msgq_put(p_queue, _p_val, _tmo);
 }
 
-
-int bus_get_u8(SYSTEM_BUS_ID id, uint8_t * _val)
+static int _sys_bus_get_msg_raw(SYSTEM_BUS_ID _id,
+                                void         *_p_out,
+                                size_t        _elem_size,
+                                bool          _from_listener)
 {
-    const struct system_bus_handler *handler;
-    void *raw_msg;
+    const struct system_bus_handler *p_handler = _get_handler(_id);
+    const void                      *p_raw_msg = NULL;
+    int                              ret       = 0;
 
-    if (_val == NULL) 
+    if (_p_out == NULL)
     {
         return -EINVAL;
     }
 
-    if (!_validate_and_claim_handler(id, UINT_DATA,&handler, &raw_msg)) 
+    if ((p_handler == NULL) || (p_handler->channel == NULL))
     {
         return -ENODEV;
     }
 
-    // Читаем данные
-    const uint8_t *msg = (const uint8_t *)raw_msg;
-    *_val = msg[handler->system_index];
+    if (zbus_chan_msg_size(p_handler->channel) < _elem_size)
+    {
+        return -ERANGE;
+    }
 
-    // Освобождаем канал
-    zbus_chan_finish(handler->channel);
-    return 0;
+    if (!_from_listener)
+    {
+        ret = zbus_chan_claim(p_handler->channel, SYS_BUS_DEFAULT_TMO);
+        if (ret != 0)
+        {
+            return ret;
+        }
+    }
 
+    p_raw_msg = zbus_chan_const_msg(p_handler->channel);
+    if (p_raw_msg != NULL)
+    {
+        memcpy(_p_out, p_raw_msg, _elem_size);
+    }
+    else
+    {
+        ret = -ENODEV;
+    }
+
+    if (!_from_listener)
+    {
+        (void)zbus_chan_finish(p_handler->channel);
+    }
+
+    return ret;
 }
 
+/***************************************************************************************************
+ *                              НОВЫЙ API: СКАЛЯРНЫЕ GET / SET
+ **************************************************************************************************/
 
-int bus_get_u32(SYSTEM_BUS_ID id, uint32_t * _val)
+/* --- bool --- */
+int sys_bus_get_bool(SYSTEM_BUS_ID _id, bool *_p_val)
 {
-    const struct system_bus_handler *handler;
-    void *raw_msg;
+    return _sys_bus_get_raw(_id, SYS_BUS_TYPE_BOOL, sizeof(bool), _p_val, false, SYS_BUS_DEFAULT_TMO);
+}
+int sys_bus_get_bool_from_listener(SYSTEM_BUS_ID _id, bool *_p_val)
+{
+    return _sys_bus_get_raw(_id, SYS_BUS_TYPE_BOOL, sizeof(bool), _p_val, true, K_NO_WAIT);
+}
+int sys_bus_set_bool(SYSTEM_BUS_ID _id, bool _val, bool _notify)
+{
+    return _sys_bus_set_raw(_id, SYS_BUS_TYPE_BOOL, sizeof(bool), &_val, _notify, false);
+}
+int sys_bus_set_bool_from_listener(SYSTEM_BUS_ID _id, bool _val)
+{
+    return _sys_bus_set_raw(_id, SYS_BUS_TYPE_BOOL, sizeof(bool), &_val, false, true);
+}
 
-    if (_val == NULL) 
+/* --- uint8_t --- */
+int sys_bus_get_u8(SYSTEM_BUS_ID _id, uint8_t *_p_val)
+{
+    return _sys_bus_get_raw(_id, SYS_BUS_TYPE_U8, sizeof(uint8_t), _p_val, false, SYS_BUS_DEFAULT_TMO);
+}
+int sys_bus_get_u8_from_listener(SYSTEM_BUS_ID _id, uint8_t *_p_val)
+{
+    return _sys_bus_get_raw(_id, SYS_BUS_TYPE_U8, sizeof(uint8_t), _p_val, true, K_NO_WAIT);
+}
+int sys_bus_set_u8(SYSTEM_BUS_ID _id, uint8_t _val, bool _notify)
+{
+    return _sys_bus_set_raw(_id, SYS_BUS_TYPE_U8, sizeof(uint8_t), &_val, _notify, false);
+}
+int sys_bus_set_u8_from_listener(SYSTEM_BUS_ID _id, uint8_t _val)
+{
+    return _sys_bus_set_raw(_id, SYS_BUS_TYPE_U8, sizeof(uint8_t), &_val, false, true);
+}
+
+/* --- uint16_t --- */
+int sys_bus_get_u16(SYSTEM_BUS_ID _id, uint16_t *_p_val)
+{
+    return _sys_bus_get_raw(_id, SYS_BUS_TYPE_U16, sizeof(uint16_t), _p_val, false, SYS_BUS_DEFAULT_TMO);
+}
+int sys_bus_get_u16_from_listener(SYSTEM_BUS_ID _id, uint16_t *_p_val)
+{
+    return _sys_bus_get_raw(_id, SYS_BUS_TYPE_U16, sizeof(uint16_t), _p_val, true, K_NO_WAIT);
+}
+int sys_bus_set_u16(SYSTEM_BUS_ID _id, uint16_t _val, bool _notify)
+{
+    return _sys_bus_set_raw(_id, SYS_BUS_TYPE_U16, sizeof(uint16_t), &_val, _notify, false);
+}
+int sys_bus_set_u16_from_listener(SYSTEM_BUS_ID _id, uint16_t _val)
+{
+    return _sys_bus_set_raw(_id, SYS_BUS_TYPE_U16, sizeof(uint16_t), &_val, false, true);
+}
+
+/* --- uint32_t --- */
+int sys_bus_get_u32(SYSTEM_BUS_ID _id, uint32_t *_p_val)
+{
+    return _sys_bus_get_raw(_id, SYS_BUS_TYPE_U32, sizeof(uint32_t), _p_val, false, SYS_BUS_DEFAULT_TMO);
+}
+int sys_bus_get_u32_from_listener(SYSTEM_BUS_ID _id, uint32_t *_p_val)
+{
+    return _sys_bus_get_raw(_id, SYS_BUS_TYPE_U32, sizeof(uint32_t), _p_val, true, K_NO_WAIT);
+}
+int sys_bus_set_u32(SYSTEM_BUS_ID _id, uint32_t _val, bool _notify)
+{
+    return _sys_bus_set_raw(_id, SYS_BUS_TYPE_U32, sizeof(uint32_t), &_val, _notify, false);
+}
+int sys_bus_set_u32_from_listener(SYSTEM_BUS_ID _id, uint32_t _val)
+{
+    return _sys_bus_set_raw(_id, SYS_BUS_TYPE_U32, sizeof(uint32_t), &_val, false, true);
+}
+
+/* --- float --- */
+int sys_bus_get_float(SYSTEM_BUS_ID _id, float *_p_val)
+{
+    return _sys_bus_get_raw(_id, SYS_BUS_TYPE_FLOAT, sizeof(float), _p_val, false, SYS_BUS_DEFAULT_TMO);
+}
+int sys_bus_get_float_from_listener(SYSTEM_BUS_ID _id, float *_p_val)
+{
+    return _sys_bus_get_raw(_id, SYS_BUS_TYPE_FLOAT, sizeof(float), _p_val, true, K_NO_WAIT);
+}
+int sys_bus_set_float(SYSTEM_BUS_ID _id, float _val, bool _notify)
+{
+    return _sys_bus_set_raw(_id, SYS_BUS_TYPE_FLOAT, sizeof(float), &_val, _notify, false);
+}
+int sys_bus_set_float_from_listener(SYSTEM_BUS_ID _id, float _val)
+{
+    return _sys_bus_set_raw(_id, SYS_BUS_TYPE_FLOAT, sizeof(float), &_val, false, true);
+}
+
+/***************************************************************************************************
+ *                              НОВЫЙ API: ЗАПРОСЫ К СЕРВЕРУ (k_msgq)
+ **************************************************************************************************/
+
+int sys_bus_req_bool(SYSTEM_BUS_ID _id, bool _val, struct k_sem *_p_sync, uint8_t *_p_ret, k_timeout_t _tmo)
+{
+    server_data_t data = { .sd_bool = _val };
+    return _sys_bus_req_raw(_id, SYS_BUS_TYPE_BOOL, data, _p_sync, _p_ret, _tmo);
+}
+
+int sys_bus_req_u8(SYSTEM_BUS_ID _id, uint8_t _val, struct k_sem *_p_sync, uint8_t *_p_ret, k_timeout_t _tmo)
+{
+    server_data_t data = { .sd_u8 = _val };
+    return _sys_bus_req_raw(_id, SYS_BUS_TYPE_U8, data, _p_sync, _p_ret, _tmo);
+}
+
+int sys_bus_req_u16(SYSTEM_BUS_ID _id, uint16_t _val, struct k_sem *_p_sync, uint8_t *_p_ret, k_timeout_t _tmo)
+{
+    server_data_t data = { .sd_u16 = _val };
+    return _sys_bus_req_raw(_id, SYS_BUS_TYPE_U16, data, _p_sync, _p_ret, _tmo);
+}
+
+int sys_bus_req_u32(SYSTEM_BUS_ID _id, uint32_t _val, struct k_sem *_p_sync, uint8_t *_p_ret, k_timeout_t _tmo)
+{
+    server_data_t data = { .sd_uint = _val };
+    return _sys_bus_req_raw(_id, SYS_BUS_TYPE_U32, data, _p_sync, _p_ret, _tmo);
+}
+
+int sys_bus_req_float(SYSTEM_BUS_ID _id, float _val, struct k_sem *_p_sync, uint8_t *_p_ret, k_timeout_t _tmo)
+{
+    server_data_t data = { .sd_float = _val };
+    return _sys_bus_req_raw(_id, SYS_BUS_TYPE_FLOAT, data, _p_sync, _p_ret, _tmo);
+}
+
+/***************************************************************************************************
+ *                              НОВЫЙ API: БИТОВЫЕ ОПЕРАЦИИ (U32)
+ **************************************************************************************************/
+
+int sys_bus_bit_set(SYSTEM_BUS_ID _id, uint8_t _bit_idx)
+{
+    return (_bit_idx > 31U) ? -EINVAL : _sys_bus_modify_bits_u32(_id, (1U << _bit_idx), 0U, false, false);
+}
+int sys_bus_bit_set_from_listener(SYSTEM_BUS_ID _id, uint8_t _bit_idx)
+{
+    return (_bit_idx > 31U) ? -EINVAL : _sys_bus_modify_bits_u32(_id, (1U << _bit_idx), 0U, false, true);
+}
+
+int sys_bus_bit_clear(SYSTEM_BUS_ID _id, uint8_t _bit_idx)
+{
+    return (_bit_idx > 31U) ? -EINVAL : _sys_bus_modify_bits_u32(_id, 0U, (1U << _bit_idx), false, false);
+}
+int sys_bus_bit_clear_from_listener(SYSTEM_BUS_ID _id, uint8_t _bit_idx)
+{
+    return (_bit_idx > 31U) ? -EINVAL : _sys_bus_modify_bits_u32(_id, 0U, (1U << _bit_idx), false, true);
+}
+
+int sys_bus_bit_set_if_needed(SYSTEM_BUS_ID _id, uint8_t _bit_idx)
+{
+    return (_bit_idx > 31U) ? -EINVAL : _sys_bus_modify_bits_u32(_id, (1U << _bit_idx), 0U, true, false);
+}
+
+int sys_bus_bit_clear_if_needed(SYSTEM_BUS_ID _id, uint8_t _bit_idx)
+{
+    return (_bit_idx > 31U) ? -EINVAL : _sys_bus_modify_bits_u32(_id, 0U, (1U << _bit_idx), true, false);
+}
+
+int sys_bus_mask_set(SYSTEM_BUS_ID _id, uint32_t _mask)
+{
+    return _sys_bus_modify_bits_u32(_id, _mask, 0U, false, false);
+}
+int sys_bus_mask_set_from_listener(SYSTEM_BUS_ID _id, uint32_t _mask)
+{
+    return _sys_bus_modify_bits_u32(_id, _mask, 0U, false, true);
+}
+
+int sys_bus_mask_clear(SYSTEM_BUS_ID _id, uint32_t _mask)
+{
+    return _sys_bus_modify_bits_u32(_id, 0U, _mask, false, false);
+}
+int sys_bus_mask_clear_from_listener(SYSTEM_BUS_ID _id, uint32_t _mask)
+{
+    return _sys_bus_modify_bits_u32(_id, 0U, _mask, false, true);
+}
+
+int sys_bus_bit_get(SYSTEM_BUS_ID _id, uint8_t _bit_idx, bool *_p_val)
+{
+    uint32_t val = 0;
+    int      ret = 0;
+
+    if ((_bit_idx > 31U) || (_p_val == NULL))
     {
         return -EINVAL;
     }
 
-    if (!_validate_and_claim_handler(id, UINT_DATA,&handler, &raw_msg)) 
+    ret = sys_bus_get_u32(_id, &val);
+    if (ret == 0)
     {
-        return -ENODEV;
+        *_p_val = ((val & (1U << _bit_idx)) != 0U);
     }
-
-    // Читаем данные
-    const uint32_t *msg = (const uint32_t *)raw_msg;
-    *_val = msg[handler->system_index];
-
-    // Освобождаем канал
-    zbus_chan_finish(handler->channel);
-    return 0;
-                   
+    return ret;
 }
 
-int bus_get_real(SYSTEM_BUS_ID id, float * _val)
+int sys_bus_bit_get_from_listener(SYSTEM_BUS_ID _id, uint8_t _bit_idx, bool *_p_val)
 {
-    if (_val == NULL) 
+    uint32_t val = 0;
+    int      ret = 0;
+
+    if ((_bit_idx > 31U) || (_p_val == NULL))
     {
         return -EINVAL;
     }
 
-    const struct system_bus_handler *handler;
-    void *raw_msg;
-
-    if (!_validate_and_claim_handler(id, FLOAT_DATA,&handler, &raw_msg)) 
+    ret = sys_bus_get_u32_from_listener(_id, &val);
+    if (ret == 0)
     {
-        return -ENODEV;
+        *_p_val = ((val & (1U << _bit_idx)) != 0U);
     }
-
-    // Читаем данные
-    const float *msg = (const float *)raw_msg;
-    *_val = msg[handler->system_index];
-
-    // Освобождаем канал
-    zbus_chan_finish(handler->channel);
-    return 0;
-
+    return ret;
 }
 
-int bus_set_u8(SYSTEM_BUS_ID id, bool _val, bool notifycation)
+/***************************************************************************************************
+ *                           НОВЫЙ API: ОЧЕРЕДИ (QUEUE_ONLY) И CAN/UART
+ **************************************************************************************************/
+
+int sys_bus_queue_push_bool(SYSTEM_BUS_ID _id, const bool *_p_val, k_timeout_t _tmo)
 {
-    const struct system_bus_handler *handler;
-    void *raw_msg;
-
-    if (!_validate_and_claim_handler(id, UINT_DATA,&handler, &raw_msg)) {
-        return -ENODEV;
-    }
-
-    uint8_t *msg = (uint8_t *)raw_msg;
-    msg[handler->system_index] = _val;
-
-    // Освобождаем канал и уведомляем подписчиков Zbus
-    zbus_chan_finish(handler->channel);
-    if (notifycation)
-    {
-        zbus_chan_notify(handler->channel, K_NO_WAIT);
-    }
-
-    return 0;
-
+    return _sys_bus_queue_put_raw(_id, _p_val, sizeof(bool), _tmo);
+}
+int sys_bus_queue_push_u8(SYSTEM_BUS_ID _id, const uint8_t *_p_val, k_timeout_t _tmo)
+{
+    return _sys_bus_queue_put_raw(_id, _p_val, sizeof(uint8_t), _tmo);
+}
+int sys_bus_queue_push_char(SYSTEM_BUS_ID _id, const char *_p_val, k_timeout_t _tmo)
+{
+    return _sys_bus_queue_put_raw(_id, _p_val, sizeof(char), _tmo);
+}
+int sys_bus_queue_push_u16(SYSTEM_BUS_ID _id, const uint16_t *_p_val, k_timeout_t _tmo)
+{
+    return _sys_bus_queue_put_raw(_id, _p_val, sizeof(uint16_t), _tmo);
+}
+int sys_bus_queue_push_u32(SYSTEM_BUS_ID _id, const uint32_t *_p_val, k_timeout_t _tmo)
+{
+    return _sys_bus_queue_put_raw(_id, _p_val, sizeof(uint32_t), _tmo);
+}
+int sys_bus_queue_push_float(SYSTEM_BUS_ID _id, const float *_p_val, k_timeout_t _tmo)
+{
+    return _sys_bus_queue_put_raw(_id, _p_val, sizeof(float), _tmo);
+}
+int sys_bus_queue_push_can(SYSTEM_BUS_ID _id, const system_can_message_t *_p_val, k_timeout_t _tmo)
+{
+    return _sys_bus_queue_put_raw(_id, _p_val, sizeof(system_can_message_t), _tmo);
 }
 
-
-int bus_set_u32(SYSTEM_BUS_ID id, uint32_t _val, bool notifycation)
+int sys_bus_get_can(SYSTEM_BUS_ID _id, system_can_message_t *_p_val)
 {
+    return _sys_bus_get_msg_raw(_id, _p_val, sizeof(system_can_message_t), false);
+}
+int sys_bus_get_can_from_listener(SYSTEM_BUS_ID _id, system_can_message_t *_p_val)
+{
+    return _sys_bus_get_msg_raw(_id, _p_val, sizeof(system_can_message_t), true);
+}
 
-    const struct system_bus_handler *handler;
-    void *raw_msg;
+int sys_bus_get_uart_msg(SYSTEM_BUS_ID _id, uint8_t *_p_val)
+{
+    return _sys_bus_get_msg_raw(_id, _p_val, sizeof(uint8_t), false);
+}
+int sys_bus_get_uart_msg_from_listener(SYSTEM_BUS_ID _id, uint8_t *_p_val)
+{
+    return _sys_bus_get_msg_raw(_id, _p_val, sizeof(uint8_t), true);
+}
 
-    if (!_validate_and_claim_handler(id, UINT_DATA,&handler, &raw_msg)) {
-        return -ENODEV;
-    }
+int sys_bus_listener_attach(const struct zbus_observer *_p_listener, SYSTEM_BUS_ID _id)
+{
+    const struct system_bus_handler *p_handler = _get_handler(_id);
 
-    uint32_t *msg = (uint32_t *)raw_msg;
-    msg[handler->system_index] = _val;
-
-    // Освобождаем канал и уведомляем подписчиков Zbus
-    zbus_chan_finish(handler->channel);
-    if (notifycation)
+    if ((p_handler == NULL) || (p_handler->channel == NULL) || (_p_listener == NULL))
     {
-        zbus_chan_notify(handler->channel, K_NO_WAIT);
+        return -EINVAL;
     }
+    return zbus_chan_add_obs(p_handler->channel, _p_listener, K_NO_WAIT);
+}
 
-    return 0;
+/***************************************************************************************************
+ *                           LEGACY-ОБЁРТКИ (ПОЛНАЯ ОБРАТНАЯ СОВМЕСТИМОСТЬ)
+ **************************************************************************************************/
+
+int serever_set_bool(SYSTEM_BUS_ID id, bool _val, struct k_sem *sync, uint8_t *ret)
+{
+    return sys_bus_req_bool(id, _val, sync, ret, SYS_BUS_DEFAULT_TMO);
+}
+int serever_set_u32(SYSTEM_BUS_ID id, uint32_t _val, struct k_sem *sync, uint8_t *ret)
+{
+    return sys_bus_req_u32(id, _val, sync, ret, SYS_BUS_DEFAULT_TMO);
+}
+int serever_set_real(SYSTEM_BUS_ID id, float _val, struct k_sem *sync, uint8_t *ret)
+{
+    return sys_bus_req_float(id, _val, sync, ret, SYS_BUS_DEFAULT_TMO);
 }
 
 int bus_set_bool(SYSTEM_BUS_ID id, bool _val, bool notifycation)
 {
-    const struct system_bus_handler *handler;
-    void *raw_msg;
-
-    if (!_validate_and_claim_handler(id, BOOL_DATA,&handler, &raw_msg)) {
-        return -ENODEV;
-    }
-
-    bool *msg = (bool *)raw_msg;
-    msg[handler->system_index] = _val;
-
-    // Освобождаем канал и уведомляем подписчиков Zbus
-    zbus_chan_finish(handler->channel);
-    if (notifycation)
-    {
-        zbus_chan_notify(handler->channel, K_NO_WAIT);
-    }
-    return 0;
-
+    return sys_bus_set_bool(id, _val, notifycation);
 }
-
+int bus_set_u8(SYSTEM_BUS_ID id, uint8_t _val, bool notifycation)
+{
+    const struct system_bus_handler *h = _get_handler(id);
+    if ((h != NULL) && (h->channel_type == SYS_BUS_TYPE_U32))
+    {
+        return _sys_bus_set_raw(id, SYS_BUS_TYPE_U32, sizeof(uint8_t), &_val, notifycation, false);
+    }
+    return sys_bus_set_u8(id, _val, notifycation);
+}
+int bus_set_u16(SYSTEM_BUS_ID id, uint16_t _val, bool notifycation)
+{
+    return sys_bus_set_u16(id, _val, notifycation);
+}
+int bus_set_u32(SYSTEM_BUS_ID id, uint32_t _val, bool notifycation)
+{
+    return sys_bus_set_u32(id, _val, notifycation);
+}
 int bus_set_float(SYSTEM_BUS_ID id, float _val, bool notifycation)
 {
-
- 
-
-    return 0;
+    return sys_bus_set_float(id, _val, notifycation);
 }
 
-/**
- * @brief Установить (в единицу) конкретный бит (0..31) по системному ID
- */
-int bus_set_bit(SYSTEM_BUS_ID id, uint8_t bit_index)
+int bus_get_bool(SYSTEM_BUS_ID id, bool *_val)     { return sys_bus_get_bool(id, _val); }
+int bus_get_u16(SYSTEM_BUS_ID id, uint16_t *_val)  { return sys_bus_get_u16(id, _val); }
+int bus_get_u32(SYSTEM_BUS_ID id, uint32_t *_val)  { return sys_bus_get_u32(id, _val); }
+int bus_get_real(SYSTEM_BUS_ID id, float *_val)    { return sys_bus_get_float(id, _val); }
+
+int bus_get_u8(SYSTEM_BUS_ID id, uint8_t *_val)
 {
-    if (bit_index > 31) {
-        return -EINVAL;
-    }
-
-    uint32_t val = 0;
-    int ret = bus_get_u32(id, &val);
-    if (ret < 0) {
-        return ret; // Возвращает -ENODEV или -EINVAL, если ID не валиден
-    }
-
-    // Устанавливаем бит в 1
-    val |= (1U << bit_index);
-
-    // Записываем обратно и уведомляем подписчиков Zbus
-    return bus_set_u32(id, val, true);
-}
-
-/**
- * @brief Сбросить (в ноль) конкретный бит (0..31) по системному ID
- */
-int bus_clear_bit(SYSTEM_BUS_ID id, uint8_t bit_index)
-{
-    if (bit_index > 31) {
-        return -EINVAL;
-    }
-
-    uint32_t val = 0;
-    int ret = bus_get_u32(id, &val);
-    if (ret < 0) {
-        return ret;
-    }
-
-    // Сбрасываем бит в 0
-    val &= ~(1U << bit_index);
-
-    // Записываем обратно и уведомляем подписчиков Zbus
-    return bus_set_u32(id, val, true);
-}
-
-
-/**
- * @brief Установить (в единицу) биты по маске для указанного системного ID
- * 
- * @param id   Идентификатор системной шины
- * @param mask Маска устанавливаемых бит (биты, равные 1, будут установлены в 1)
- * @return 0 в случае успеха, либо отрицательный код ошибки (-EINVAL, -ENODEV)
- */
-int bus_set_mask(SYSTEM_BUS_ID id, uint32_t mask)
-{
-    uint32_t val = 0;
-    int ret = bus_get_u32(id, &val);
-    if (ret < 0) {
-        return ret; // Возвращает -ENODEV или -EINVAL, если ID не валиден
-    }
-
-    // Устанавливаем биты по маске в 1
-    val |= mask;
-
-    // Записываем обратно и уведомляем подписчиков Zbus
-    return bus_set_u32(id, val, true);
-}
-
-
-
-/**
- * @brief Сбросить (в ноль) биты по маске для указанного системного ID
- * 
- * @param id   Идентификатор системной шины
- * @param mask Маска сбрасываемых бит (биты, равные 1, будут сброшены в 0)
- * @return 0 в случае успеха, либо отрицательный код ошибки (-EINVAL, -ENODEV)
- */
-int bus_clear_mask(SYSTEM_BUS_ID id, uint32_t mask)
-{
-    uint32_t val = 0;
-    int ret = bus_get_u32(id, &val);
-    if (ret < 0) {
-        return ret;
-    }
-
-    // Сбрасываем биты по маске в 0
-    val &= ~mask;
-
-    // Записываем обратно и уведомляем подписчиков Zbus
-    return bus_set_u32(id, val, true);
-}
-
-/**
- * @brief     Чтение состояния конкретного бита из регистра системной шины
- * 
- * @param     id        - Идентификатор регистра шины (SYSTEM_BUS_ID)
- * @param     bit_index - Индекс бита (от 0 до 31)
- * @param[out] bit_val   - Указатель для записи состояния бита (true/false)
- * 
- * @return    int       - 0 при успехе, отрицательный код ошибки при сбое
- */
-int bus_get_bit(SYSTEM_BUS_ID id, uint8_t bit_index, bool *bit_val)
-{
-    if (bit_index > 31 || bit_val == NULL) {
-        return -EINVAL;
-    }
-
-    uint32_t val = 0;
-    int ret = bus_get_u32(id, &val);
-    if (ret < 0) {
-        return ret;
-    }
-
-    // Извлекаем состояние бита (0 или 1) и записываем в результат
-    *bit_val = (val & (1U << bit_index)) != 0;
-
-    return 0;
-}
-/**
- * @brief Безопасно установить бит в 1, если он еще не был установлен
- */
-int bus_set_bit_if_needed(SYSTEM_BUS_ID id, uint8_t bit_index)
-{
-    if (bit_index > 31) {
-        return -EINVAL;
-    }
-
-    uint32_t val = 0;
-    int ret = bus_get_u32(id, &val);
-    if (ret < 0) {
-        return ret;
-    }
-
-    // Проверяем, установлен ли бит уже в 1
-    bool is_already_set = (val & (1U << bit_index)) != 0;
-    if (is_already_set) {
-        return 0; // Бит уже в нужном состоянии, ничего не делаем (экономим трафик Zbus)
-    }
-
-    // Устанавливаем бит в 1 и обновляем через сеттер
-    val |= (1U << bit_index);
-    return bus_set_u32(id, val, true);
-}
-
-/**
- * @brief Безопасно сбросить бит в 0, если он еще не был сброшен
- */
-int bus_clear_bit_if_needed(SYSTEM_BUS_ID id, uint8_t bit_index)
-{
-    if (bit_index > 31) {
-        return -EINVAL;
-    }
-
-    uint32_t val = 0;
-    int ret = bus_get_u32(id, &val);
-    if (ret < 0) {
-        return ret;
-    }
-
-    // Проверяем, сброшен ли бит уже в 0
-    bool is_already_cleared = (val & (1U << bit_index)) == 0;
-    if (is_already_cleared) {
-        return 0; // Бит уже 0, ничего не делаем
-    }
-
-    // Сбрасываем бит в 0 и обновляем через сеттер
-    val &= ~(1U << bit_index);
-    return bus_set_u32(id, val, true);
-}
- 
-
-
-
-
-
-int server_get_real_fast(SYSTEM_BUS_ID id, float * _val)
-{      
-    // Проверяем что декспритор канала существует и канал нужного типа
-    const struct system_bus_handler *handler = cache[id];
-        
-    // Захватываем данные канала Zbus с таймаутом
-    if (zbus_chan_claim(handler->channel, K_MSEC(1)) != 0) 
+    const struct system_bus_handler *h = _get_handler(id);
+    if ((h != NULL) && (h->channel_type == SYS_BUS_TYPE_U32))
     {
-        return false;
+        return _sys_bus_get_raw(id, SYS_BUS_TYPE_U32, sizeof(uint8_t), _val, false, SYS_BUS_DEFAULT_TMO);
     }
-    
-    const float *msg = zbus_chan_msg(handler->channel);    
-
-    // Читаем данные
- 
-    *_val = msg[handler->system_index];
-
-    // Освобождаем канал
-    zbus_chan_finish(handler->channel);
-    return 0;
+    return sys_bus_get_u8(id, _val);
 }
 
-SYS_INIT(system_bus_cache_init, SERVER_INIT_LEVEL, SERVER_INIT_PRIOR );
+int server_get_real_fast(SYSTEM_BUS_ID id, float *_val)
+{
+    return _sys_bus_get_raw(id, SYS_BUS_TYPE_FLOAT, sizeof(float), _val, false, K_MSEC(1));
+}
 
+int bus_set_bit(SYSTEM_BUS_ID id, uint8_t bit_index)             { return sys_bus_bit_set(id, bit_index); }
+int bus_clear_bit(SYSTEM_BUS_ID id, uint8_t bit_index)           { return sys_bus_bit_clear(id, bit_index); }
+int bus_set_bit_if_needed(SYSTEM_BUS_ID id, uint8_t bit_index)   { return sys_bus_bit_set_if_needed(id, bit_index); }
+int bus_clear_bit_if_needed(SYSTEM_BUS_ID id, uint8_t bit_index) { return sys_bus_bit_clear_if_needed(id, bit_index); }
+int bus_get_bit(SYSTEM_BUS_ID id, uint8_t bit_index, bool *val)  { return sys_bus_bit_get(id, bit_index, val); }
+int bus_set_mask(SYSTEM_BUS_ID id, uint32_t mask)                { return sys_bus_mask_set(id, mask); }
+int bus_clear_mask(SYSTEM_BUS_ID id, uint32_t mask)              { return sys_bus_mask_clear(id, mask); }
 
-// Добавляем слушателя к каналу динамически в рантайме
-// Требует включенного CONFIG_ZBUS_RUNTIME_OBSERVERS=y в prj.conf
+int bus_set_can(SYSTEM_BUS_ID id, system_can_message_t *_val)
+{
+    return sys_bus_queue_push_can(id, _val, SYS_BUS_DEFAULT_TMO);
+}
+
+int bus_get_can(SYSTEM_BUS_ID id, system_can_message_t *_val)
+{
+    return sys_bus_get_can_from_listener(id, _val);
+}
+
+int bus_set_uart(SYSTEM_BUS_ID id, const uint8_t *_val)
+{
+    return sys_bus_queue_push_u8(id, _val, SYS_BUS_DEFAULT_TMO);
+}
+
+int bus_get_uart(SYSTEM_BUS_ID id, uint8_t *_val)
+{
+    return sys_bus_get_uart_msg_from_listener(id, _val);
+}
+
 int bus_listener_attach(const struct zbus_observer *listener, SYSTEM_BUS_ID id)
 {
-    const struct system_bus_handler *handler = _get_valid_handler(id);
-    if (false
-        || handler == NULL 
-        || handler->channel == NULL 
-        || listener == NULL
-    ) 
-    {
-        return -EINVAL;
-    }
-    return zbus_chan_add_obs(handler->channel, listener, K_NO_WAIT);
+    return sys_bus_listener_attach(listener, id);
 }
