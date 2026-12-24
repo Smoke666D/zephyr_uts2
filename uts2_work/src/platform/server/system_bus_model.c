@@ -630,6 +630,15 @@ int sys_bus_get_uart_msg_from_listener(SYSTEM_BUS_ID _id, uint8_t *_p_val)
     return _sys_bus_get_msg_raw(_id, _p_val, sizeof(uint8_t), true);
 }
 
+int sys_bus_get_u16_msg(SYSTEM_BUS_ID _id, uint16_t *_p_val)
+{
+    return _sys_bus_get_msg_raw(_id, _p_val, sizeof(uint16_t), false);
+}
+int sys_bus_get_u16_msg_from_listener(SYSTEM_BUS_ID _id, uint16_t *_p_val)
+{
+    return _sys_bus_get_msg_raw(_id, _p_val, sizeof(uint16_t), true);
+}
+
 int sys_bus_listener_attach(const struct zbus_observer *_p_listener, SYSTEM_BUS_ID _id)
 {
     const struct system_bus_handler *p_handler = _get_handler(_id);

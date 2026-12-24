@@ -220,6 +220,7 @@ int sys_bus_queue_push_can(SYSTEM_BUS_ID _id, const system_can_message_t *_p_val
 
 int sys_bus_get_can(SYSTEM_BUS_ID _id, system_can_message_t *_p_val);
 int sys_bus_get_uart_msg(SYSTEM_BUS_ID _id, uint8_t *_p_val);
+int sys_bus_get_u16_msg(SYSTEM_BUS_ID _id, uint16_t *_p_val);
 
 /* --- Подписка слушателя в рантайме (CONFIG_ZBUS_RUNTIME_OBSERVERS=y) --- */
 int sys_bus_listener_attach(const struct zbus_observer *_p_listener, SYSTEM_BUS_ID _id);
@@ -254,6 +255,7 @@ int sys_bus_mask_clear_from_listener(SYSTEM_BUS_ID _id, uint32_t _mask);
 /* --- Сообщения CAN / UART без claim --- */
 int sys_bus_get_can_from_listener(SYSTEM_BUS_ID _id, system_can_message_t *_p_val);
 int sys_bus_get_uart_msg_from_listener(SYSTEM_BUS_ID _id, uint8_t *_p_val);
+int sys_bus_get_u16_msg_from_listener(SYSTEM_BUS_ID _id, uint16_t *_p_val);
 
 /***************************************************************************************************
  *                                       НОВЫЕ МАКРОСЫ (C11 _Generic)
@@ -352,13 +354,15 @@ int sys_bus_get_uart_msg_from_listener(SYSTEM_BUS_ID _id, uint8_t *_p_val);
 #define SYS_BUS_GET_MSG(_id, _p_val) _Generic(*(_p_val), \
     system_can_message_t: sys_bus_get_can,               \
     uint8_t:              sys_bus_get_uart_msg,          \
-    char:                 sys_bus_get_uart_msg           \
+    char:                 sys_bus_get_uart_msg,          \
+    uint16_t:             sys_bus_get_u16_msg            \
 )((_id), (_p_val))
 
 #define SYS_BUS_GET_MSG_FROM_LISTENER(_id, _p_val) _Generic(*(_p_val), \
     system_can_message_t: sys_bus_get_can_from_listener,               \
     uint8_t:              sys_bus_get_uart_msg_from_listener,          \
-    char:                 sys_bus_get_uart_msg_from_listener           \
+    char:                 sys_bus_get_uart_msg_from_listener,          \
+    uint16_t:             sys_bus_get_u16_msg_from_listener            \
 )((_id), (_p_val))
 
 #define SYS_BUS_BIT_SET(_id, _bit)                    sys_bus_bit_set((_id), (_bit))
@@ -431,6 +435,11 @@ static inline int sys_bus_queue_push_char_legacy(SYSTEM_BUS_ID id, const char *v
     return sys_bus_queue_push_char(id, val, SYS_BUS_DEFAULT_TMO);
 }
 
+static inline int sys_bus_queue_push_u16_legacy(SYSTEM_BUS_ID id, const uint16_t *val)
+{
+    return sys_bus_queue_push_u16(id, val, SYS_BUS_DEFAULT_TMO);
+}
+
 static inline int bus_get_uart_char_legacy(SYSTEM_BUS_ID id, char *val)
 {
     return sys_bus_get_uart_msg_from_listener(id, (uint8_t *)val);
@@ -439,13 +448,15 @@ static inline int bus_get_uart_char_legacy(SYSTEM_BUS_ID id, char *val)
 #define SYSTEM_BUS_SET_P(id, val) _Generic(*(val), \
     system_can_message_t: bus_set_can,             \
     uint8_t:              bus_set_uart,            \
-    char:                 sys_bus_queue_push_char_legacy \
+    char:                 sys_bus_queue_push_char_legacy, \
+    uint16_t:             sys_bus_queue_push_u16_legacy   \
 )((id), (val))
 
 #define SYSTEM_BUS_GET_P(id, val) _Generic(*(val), \
     system_can_message_t: bus_get_can,             \
     uint8_t:              bus_get_uart,            \
-    char:                 bus_get_uart_char_legacy \
+    char:                 bus_get_uart_char_legacy,\
+    uint16_t:             sys_bus_get_u16_msg_from_listener \
 )((id), (val))
 
 /***************************************************************************************************
