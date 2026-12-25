@@ -23,7 +23,7 @@ typedef enum {
     OUTPUT_CAN1_STB,
     OUTPUT_CAN2_STB,
     OUTPUT_CAN3_STB,
-    OUTPUT_GSM_PWR_ON,
+ //   OUTPUT_GSM_PWR_ON,
     OUT_CONTROL_LINE_CNT
 } out_names_t;
 
@@ -53,7 +53,7 @@ static const struct gpio_dt_spec out_switches[OUT_CONTROL_LINE_CNT] = {
     GPIO_DT_SPEC_GET(DT_NODELABEL(can1_stb), gpios),
     GPIO_DT_SPEC_GET(DT_NODELABEL(can2_stb), gpios),
     GPIO_DT_SPEC_GET(DT_NODELABEL(can3_stb), gpios),
-    GPIO_DT_SPEC_GET(DT_NODELABEL(gsm_pw_on), gpios),    
+  //  GPIO_DT_SPEC_GET(DT_NODELABEL(gsm_pw_on), gpios),    
 };
 
 GPIO_BUS_CTRL_DEFINE(out_ctl,
@@ -89,4 +89,4 @@ SERVER_OUT_CHANNEL_DEFINE(LIN_BREAK, &out_control_chan, OUTPUT_LIN_BREAK, BOOL_D
 SERVER_OUT_CHANNEL_DEFINE(CAN1_STB,  &out_control_chan, OUTPUT_CAN1_STB,  BOOL_DATA);
 SERVER_OUT_CHANNEL_DEFINE(CAN2_STB,  &out_control_chan, OUTPUT_CAN2_STB,  BOOL_DATA);
 SERVER_OUT_CHANNEL_DEFINE(CAN3_STB,  &out_control_chan, OUTPUT_CAN3_STB,  BOOL_DATA);
-SERVER_OUT_CHANNEL_DEFINE(GSM_PWR_ON,  &out_control_chan, OUTPUT_GSM_PWR_ON,  BOOL_DATA);
+//SERVER_OUT_CHANNEL_DEFINE(GSM_PWR_ON,  &out_control_chan, OUTPUT_GSM_PWR_ON,  BOOL_DATA);

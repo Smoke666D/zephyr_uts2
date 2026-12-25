@@ -58,7 +58,7 @@ def target(request, bench):
         print(f"  [VOLTAGES] AVsense2={v2:.3f}V, AVsense3={v3:.3f}V, AVsense4={v4:.3f}V")
 
         assert 5.0 <= v2 <= 5.2, f"[POWER FAIL] AIN_AVsense2 ({v2:.3f}В) вне нормы [5.0 .. 5.2 В]!"
-        assert 0.1 <= v3 <= 2.0, f"[POWER FAIL] AIN_AVsense3 ({v3:.3f}В) вне нормы [3.9 .. 4.0 В]!"
+        assert 3.9 <= v3 <= 4.0, f"[POWER FAIL] AIN_AVsense3 ({v3:.3f}В) вне нормы [3.9 .. 4.0 В]!"
         assert 3.3 <= v4 <= 3.4, f"[POWER FAIL] AIN_AVsense4 ({v4:.3f}В) вне нормы [3.3 .. 3.4 В]!"
 
     except ValueError as e:

@@ -128,6 +128,11 @@ static const scpi_command_t scpi_commands[] =
     { .pattern = "UART:RECEive:HEX?",   .callback = cmd_uart_receive_hex_q    },
     { .pattern = "UART:COUNt?",         .callback = cmd_uart_count_q,         },
     { .pattern = "UART:CLEar",          .callback = cmd_uart_clear,           },
+
+    { .pattern = "MODEm[:STATe]",   .callback = cmd_modem_state               },
+    { .pattern = "MODEm[:STATe]?",  .callback = cmd_modem_state_q             },
+    { .pattern = "MODEm:STATus?",   .callback = cmd_modem_status_q            },
+
     SCPI_CMD_LIST_END
 };
 

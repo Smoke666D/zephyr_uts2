@@ -384,3 +384,46 @@ zephyr_udc0: &usbotg_fs {
 		zephyr,resolution = <12>;
 	};
 };
+
+
+/ {
+	aliases {
+		modem-cell = &sim868_modem;
+	};
+};
+
+&usart3 {
+	pinctrl-0 = <&usart3_tx_pd8
+		     &usart3_rx_pd9
+		     &usart3_cts_pd11
+		     &usart3_rts_pd12>;
+	pinctrl-names = "default";
+	current-speed = <115200>;
+/*	hw-flow-control;*/
+	status = "okay";
+
+	sim868_modem: modem {
+		compatible = "simcom,sim868";
+
+		/*
+		 * PC8 -> PWRKEY (у SIM868 активный уровень на модуле = 0 В, импульс >= 1 сек).
+		 * Если на плате стоит инвертирующий NPN/MOSFET ключ (типовая схема): GPIO_ACTIVE_HIGH.
+		 * Если PC8 подключён напрямую к PWRKEY (open-drain): поменяйте на (GPIO_OPEN_DRAIN | GPIO_ACTIVE_LOW).
+		 */
+		mdm-power-gpios = <&gpioc 8 GPIO_ACTIVE_HIGH>;
+
+		/*
+		 * PD10 -> DTR (в драйвере Zephyr "утверждён" = UART активен / модем не спит).
+		 * На самом SIM868: DTR = 0 В -> UART активен.
+		 * Через инвертирующий ключ -> GPIO_ACTIVE_HIGH; напрямую -> GPIO_ACTIVE_LOW.
+		 */
+		mdm-dtr-gpios = <&gpiod 10 GPIO_ACTIVE_LOW>;
+		
+
+		status = "okay";
+	};
+};
+
+&rng {
+	status = "okay";
+};

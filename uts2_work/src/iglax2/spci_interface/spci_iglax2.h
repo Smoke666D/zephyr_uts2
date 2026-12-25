@@ -8,3 +8,4 @@
 #include "scpi_can.h"
 #include "sense.h"
 #include "scpi_uart.h"
+#include "modem.h"
