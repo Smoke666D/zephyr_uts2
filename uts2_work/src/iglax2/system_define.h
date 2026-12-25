@@ -67,6 +67,7 @@ typedef enum
     CAN1_STB,
     CAN2_STB,
     CAN3_STB,
+    GSM_PWR_ON,
     IN_GREY,
     IN_IGN,
     IN3,  

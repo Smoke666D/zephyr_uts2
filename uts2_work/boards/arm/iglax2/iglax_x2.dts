@@ -112,6 +112,9 @@
 		can3_stb: can3_stb {
 			gpios = <&gpioe 11 GPIO_ACTIVE_HIGH>;
 		};
+		gsm_pw_on: gsm_pw_on {
+			gpios = <&gpiob 7 GPIO_ACTIVE_HIGH>;
+		};
 	};
 
 	fstab {

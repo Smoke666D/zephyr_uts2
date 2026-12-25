@@ -62,6 +62,7 @@ static const scpi_choice_def_t out_channel_choices[] =
     {"CAN1_STB", CAN1_STB},
     {"CAN2_STB", CAN2_STB},
     {"CAN3_STB", CAN3_STB},
+    {"GSM_PWR_ON", GSM_PWR_ON},
     SCPI_CHOICE_LIST_END
 };
 

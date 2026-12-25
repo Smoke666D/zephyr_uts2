@@ -143,7 +143,7 @@ class TestCanBus:
             print(f"\n--- [READING PACKETS FROM DUT RTT] ---")
             
             start_poll_time = time.time()
-            max_wait_timeout = 3.0
+            max_wait_timeout = 0.5
             
             while len(received_packets) < len(sent_packets) and (time.time() - start_poll_time < max_wait_timeout):
                 raw_resp = query_rtt(target, f"CAN:RECEive? {can_num}")
@@ -204,7 +204,7 @@ class TestCanBus:
             print(f"\n--- [READING PACKETS FROM BENCH SCPI] ---")
             
             start_poll_time = time.time()
-            max_wait_timeout = 3.0
+            max_wait_timeout = 0.5
             
             while len(received_packets) < len(sent_packets) and (time.time() - start_poll_time < max_wait_timeout):
                 scpi_resp = query_bench(bench, f"CAN:RECEive? {can_num}")
