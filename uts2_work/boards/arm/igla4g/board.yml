@@ -1,0 +1,6 @@
+board:
+  name: igla4g
+  full_name: igla4g
+  vendor: others
+  socs:
+    - name: stm32h723xx

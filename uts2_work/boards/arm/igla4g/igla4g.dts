@@ -1,0 +1,262 @@
+/*
+ * Copyright (c) 2020 Alexander Kozhinov <ak.alexander.kozhinov@gmail.com>
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/dts-v1/;
+#include <st/h7/stm32h723Xg.dtsi>
+#include <st/h7/stm32h723vgtx-pinctrl.dtsi>
+
+/*
+ * WARNING:
+ * JP6 and SB72 must be ON when using Ethernet.
+ */
+
+/ {
+	model = "igla4g (STM32H723VG)";
+	compatible = "st,igla4g";
+
+	chosen {		
+		/* zephyr,shell-uart = &usart1; */
+		zephyr,dtcm = &dtcm;
+		zephyr,sram = &sram0;
+		zephyr,flash = &flash0;	
+		zephyr,code-partition = &flash0;
+	};
+
+};
+
+
+
+/* ====================================================================
+ *  ПИТАНИЕ И ТАКТИРОВАНИЕ (384 МГц от HSE 32 МГц)
+ * ==================================================================== */
+
+&pwr {
+	power-supply = "ldo";
+	status = "okay";
+};
+
+&clk_hse {
+	clock-frequency = <32000000>; /* 32 MHz */
+	status = "okay";
+	/* hse-bypass; */
+};
+
+&clk_hsi {
+	hsi-div = <1>;
+	status = "okay";
+};
+
+&clk_hsi48 {
+	status = "okay";
+};
+
+&clk_lsi {
+	status = "okay";
+};
+
+&clk_lse {
+	status = "disabled";
+};
+
+&pll {
+	div-m = <4>;
+	mul-n = <50>;
+	div-p = <1>;
+	div-q = <5>;
+	div-r = <2>;
+	fracn = <0>;
+	clocks = <&clk_hse>;
+	status = "okay";
+};
+
+&pll2 {
+	div-m = <2>;
+	mul-n = <12>;
+	div-p = <2>;
+	div-q = <2>;
+	div-r = <2>;
+	clocks = <&clk_hse>;
+	status = "okay";
+};
+
+&pll3 {
+	div-m = <4>;   /* REF3 = 32 / 4 = 8 MHz */
+	mul-n = <48>;  /* VCO3 = 8 * 48 = 384 MHz */
+	div-p = <8>;   /* PLL3_P = 48 MHz */
+	div-q = <6>;   /* PLL3_Q = 64 MHz -> SPI4, USART/UART */
+	div-r = <4>;   /* PLL3_R = 96 MHz -> I2C1, I2C2 */
+	fracn = <0>;
+	clocks = <&clk_hse>;
+	status = "okay";
+};
+
+&rcc {
+	clocks = <&pll>;
+	clock-frequency = <400000000>;
+	d1cpre = <1>;  /* CPU:  384 MHz */
+	hpre = <2>;    /* HCLK: 192 MHz */
+	d1ppre = <2>;  /* APB3: 96 MHz */
+	d2ppre1 = <2>; /* APB1: 96 MHz */
+	d2ppre2 = <2>; /* APB2: 96 MHz */
+	d3ppre = <2>;  /* APB4: 96 MHz */
+};
+
+/* ====================================================================
+ *  ПОРТЫ GPIO, ПАМЯТЬ И СИСТЕМНЫЙ DMA
+ * ==================================================================== */
+
+&gpioa { status = "okay"; };
+&gpiob { status = "okay"; };
+&gpioc { status = "okay"; };
+&gpiod { status = "okay"; };
+&gpioe { status = "okay"; };
+
+&dma1        { status = "okay"; };
+&dmamux1     { status = "okay"; };
+&sram4 {
+	zephyr,memory-attr = <DT_MEM_ARM(ATTR_MPU_RAM_NOCACHE)>;
+	status = "okay";
+};
+&backup_sram { status = "okay"; };
+
+
+/* ====================================================================
+ *  ИНТЕРФЕЙСЫ СВЯЗИ: UART
+ * ==================================================================== */
+
+&pinctrl {
+    	usart6_tx_pc6: usart6_tx_pc6 {
+		pinmux = <STM32_PINMUX('C', 6, AF7)>;
+		bias-pull-up;
+	};
+	usart6_rx_pc7: usart6_rx_pc7 {
+		pinmux = <STM32_PINMUX('C', 7, AF7)>;
+	};
+};
+
+/ {
+    aliases {
+        /* Для платы с 4 каналами: */
+        lin-1 = &usart1;
+        lin-2 = &usart6;
+    };
+};
+
+
+&usart1 {
+	clocks = <&rcc STM32_CLOCK(APB1, 31)>,
+	         <&rcc STM32_SRC_PLL3_Q USART2345678_SEL(2)>;
+	current-speed = <19200>;
+	pinctrl-0 = <&usart1_tx_pb6 &usart1_rx_pb7>;
+	pinctrl-names = "default";
+	status = "okay";
+};
+
+&usart6 {
+	clocks = <&rcc STM32_CLOCK(APB2, 6)>,
+	         <&rcc STM32_SRC_PLL3_Q USART16_SEL(2)>;
+	current-speed = <19200>;
+	pinctrl-0 = <&usart6_tx_pc6 &usart6_rx_pc7>;
+	pinctrl-names = "default";
+	status = "okay";
+};
+
+/* ====================================================================
+ *  ИНТЕРФЕЙСЫ СВЯЗИ: FDCAN
+ * ==================================================================== */
+
+&fdcan1_tx_pd1  { slew-rate = "very-high-speed"; };
+&fdcan2_tx_pb13  { slew-rate = "very-high-speed"; };
+&fdcan3_tx_pd13 { slew-rate = "very-high-speed"; };
+
+&fdcan1 {
+		clocks = <&rcc STM32_CLOCK(APB1_2, 8)>,
+	         <&rcc STM32_SRC_PLL1_Q FDCAN_SEL(1)>;
+	pinctrl-0 = <&fdcan1_rx_pd0 &fdcan1_tx_pd1>;
+	pinctrl-names = "default";
+	bitrate = <500000>;
+	bitrate-data = <1000000>;
+	sample-point-data = <750>; /* 75.0% = 16 TQ, prescaler = 1 */
+	status = "okay";
+};
+
+&fdcan2 {
+		clocks = <&rcc STM32_CLOCK(APB1_2, 8)>,
+	         <&rcc STM32_SRC_PLL1_Q FDCAN_SEL(1)>;
+	pinctrl-0 = <&fdcan2_rx_pb12 &fdcan2_tx_pb13>;
+	pinctrl-names = "default";
+	bitrate = <500000>;
+	bitrate-data = <5000000>;
+	sample-point-data = <750>; /* 75.0% = 16 TQ, prescaler = 1 */
+	status = "okay";
+};
+
+&fdcan3 {
+		clocks = <&rcc STM32_CLOCK(APB1_2, 8)>,
+	        <&rcc STM32_SRC_PLL1_Q FDCAN_SEL(1)>;
+	pinctrl-0 = <&fdcan3_rx_pd12 &fdcan3_tx_pd13>;
+	pinctrl-names = "default";
+		bitrate = <500000>;
+	bitrate-data = <5000000>;
+	sample-point-data = <750>; /* 75.0% = 16 TQ, prescaler = 1 */
+	status = "okay";
+};
+
+/* ====================================================================
+ *  ИНТЕРФЕЙС USB (CDC ACM)
+ * ==================================================================== */
+
+zephyr_udc0: &usbotg_hs {
+	pinctrl-0 = <&usb_otg_hs_dm_pa11 &usb_otg_hs_dp_pa12>;
+	pinctrl-names = "default";
+	/delete-property/ vbus-gpios;
+	status = "okay";
+
+	cdc_acm_uart0: cdc_acm_uart0 {
+		compatible = "zephyr,cdc-acm-uart";
+	};
+};
+
+
+
+
+
+
+/* ====================================================================
+ *  ТАЙМЕРЫ И АНАЛОГОВАЯ ПЕРИФЕРИЯ (ADC / DAC)
+ * ==================================================================== */
+&adc12_common {
+	clocks = <&rcc STM32_CLOCK(AHB1, 5)>,
+	         <&rcc STM32_SRC_PLL2_P ADC_SEL(0)>;
+	clock-names = "adcx", "adc_ker";
+	st,adc-clock-source = "ASYNC";
+	st,adc-prescaler = <2>; /* f_ADC = 40 MHz (<= 50 MHz) */
+	status = "okay";
+};
+
+&adc1 { status = "okay"; };
+&adc2 { status = "okay"; };
+
+&timers3 {
+	st,prescaler = <99>;
+	status = "okay";
+	counter { status = "okay"; };
+};
+
+&timers4 {
+	st,prescaler = <99>;
+	status = "okay";
+	counter { status = "okay"; };
+};
+
+&timers6 {
+	status = "okay";
+};
+
+&dac1 {
+	pinctrl-0 = <&dac1_out2_pa5>;
+	pinctrl-names = "default";
+	status = "okay";
+};

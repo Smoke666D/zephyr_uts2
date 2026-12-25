@@ -1,0 +1,10 @@
+
+
+if BOARD_IGLA4G
+
+config BOARD
+   default "igla4g"
+
+
+
+endif

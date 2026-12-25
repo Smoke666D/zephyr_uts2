@@ -1,0 +1,102 @@
+# SPDX-License-Identifier: Apache-2.0
+
+
+
+# ==============================================================================
+# 3. DMA И АСИНХРОННЫЙ ВВОД-ВЫВОД (DMA & RTIO)
+# ==============================================================================
+CONFIG_DMA=y
+CONFIG_DMA_STM32=y
+CONFIG_DMA_LOG_LEVEL_DBG=y
+# ==============================================================================
+# 5. USB СТЕК (USBD Next & CDC ACM)
+# ==============================================================================
+CONFIG_USB_DEVICE_STACK_NEXT=y
+CONFIG_USBD_CDC_ACM_CLASS=y
+CONFIG_SERIAL=y
+CONFIG_UART_LINE_CTRL=y
+#CONFIG_CDC_ACM_SERIAL_INITIALIZE_AT_BOOT=y
+
+#CONFIG_SAMPLE_USBD_PID=0x0001
+#CONFIG_SAMPLE_USBD_PRODUCT="USBD CDC ACM sample"
+CONFIG_UDC_BUF_POOL_SIZE=8192
+CONFIG_USB_CDC_ACM_RINGBUF_SIZE=16384
+# Подавление спама от USB/UART
+CONFIG_USBD_CDC_ACM_LOG_LEVEL_OFF=y
+CONFIG_UART_LOG_LEVEL_WRN=y
+
+# Настройки MCU
+CONFIG_ARM_MPU=y
+CONFIG_HW_STACK_PROTECTION=y
+CONFIG_FPU=y
+CONFIG_FPU_SHARING=y
+
+CONFIG_ICACHE=y
+CONFIG_DCACHE=y
+CONFIG_CACHE_MANAGEMENT=y
+CONFIG_NOCACHE_MEMORY=y
+
+# ==============================================================================
+# 2. SEGGER RTT (Консоль и логи)
+# ==============================================================================
+CONFIG_USE_SEGGER_RTT=y
+CONFIG_CONSOLE=y
+CONFIG_RTT_CONSOLE=y
+CONFIG_UART_CONSOLE=n
+
+
+CONFIG_LOG=y
+CONFIG_LOG_MODE_DEFERRED=y
+CONFIG_LOG_MODE_IMMEDIATE=n
+CONFIG_LOG_BUFFER_SIZE=16384
+CONFIG_SEGGER_RTT_BUFFER_SIZE_UP=16384
+CONFIG_LOG_BACKEND_RTT=y
+CONFIG_LOG_BACKEND_UART=n
+
+CONFIG_SEGGER_RTT_MAX_NUM_UP_BUFFERS=2
+CONFIG_SEGGER_RTT_MAX_NUM_DOWN_BUFFERS=2
+CONFIG_SEGGER_RTT_BUFFER_SIZE_DOWN=256
+
+CONFIG_CBPRINTF_FP_SUPPORT=y
+CONFIG_PICOLIBC_IO_FLOAT=y
+
+
+
+
+
+
+# Подключение интерфейсов
+CONFIG_I2C=y
+CONFIG_SPI=y
+CONFIG_ADC=y
+CONFIG_DAC=y
+CONFIG_CAN=y
+CONFIG_CAN_FD_MODE=y
+
+CONFIG_SENSOR_ASYNC_API=y
+#CONFIG_I2C_STM32_V2_TIMING=y
+
+# Подключение драйверов внешних датчиков и микросхем
+
+
+# Управление выделением памяти
+CONFIG_HEAP_MEM_POOL_SIZE=16384
+
+# Поддержка вывода чисел с плавающей точкой (float/double) в консоль
+CONFIG_CBPRINTF_FP_SUPPORT=y
+
+
+# ==============================================================================
+# 6. КОНСОЛЬ SHELL И ИНТЕРФЕЙСЫ ВВОДА-ВЫВОДА (Shell & Console)
+# ==============================================================================
+CONFIG_SERIAL=y
+CONFIG_UART_INTERRUPT_DRIVEN=y
+CONFIG_UART_LINE_CTRL=y
+
+
+
+CONFIG_LOG_BACKEND_RTT_MODE_DROP=y
+
+CONFIG_CRC=y
+
+CONFIG_SYSTEM_WORKQUEUE_STACK_SIZE=4096
