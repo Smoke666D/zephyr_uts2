@@ -24,6 +24,32 @@
 		zephyr,code-partition = &flash0;
 	};
 
+	dout_contorl: dout_contorl {
+		compatible = "gpio-leds";
+
+		lin1_pullup: lin1_pullup {
+			gpios = <&gpioe 10 GPIO_ACTIVE_HIGH>;
+		};
+		lin2_pullup: lin2_pullup {
+			gpios = <&gpioe 12 GPIO_ACTIVE_HIGH>;
+		};
+		lin_sleep: lin_sleep {
+			gpios = <&gpioe 14 GPIO_ACTIVE_HIGH>;
+		};
+		lin_break: lin_break {
+			gpios = <&gpioe 9 GPIO_ACTIVE_LOW>;
+		};
+		can1_stb: can1_stb {
+			gpios = <&gpiod 2 GPIO_ACTIVE_HIGH>;
+		};
+		can2_stb: can2_stb {
+			gpios = <&gpiob 10 GPIO_ACTIVE_HIGH>;
+		};
+		can3_stb: can3_stb {
+			gpios = <&gpiod 2 GPIO_ACTIVE_HIGH>;
+		};
+	};
+
 };
 
 
