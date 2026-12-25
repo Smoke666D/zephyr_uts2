@@ -83,7 +83,7 @@ CONFIG_USBD_CDC_ACM_LOG_LEVEL_OFF=y
 # 6. MCUmgr (SMP) поверх USB CDC ACM + FS
 # ==============================================================================
 CONFIG_UART_MCUMGR=y
-CONFIG_MCUMGR=y 
+CONFIG_MCUMGR=y
 CONFIG_NET_BUF=y
 CONFIG_ZCBOR=y
 CONFIG_CRC=y

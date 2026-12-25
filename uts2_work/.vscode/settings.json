@@ -2,7 +2,7 @@
   "zephyr-workbench.build.configurations": [
     {
       "name": "primary",
-      "board": "igla4g",
+      "board": "iglax_x2",
       "active": "true"
     }
   ],
