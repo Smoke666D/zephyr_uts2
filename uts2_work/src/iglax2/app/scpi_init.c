@@ -93,6 +93,10 @@ static const scpi_command_t scpi_commands[] =
     { .pattern = "INPut:DIN:PULLup",             .callback = cmd_input_din_pullup,  }, 
     { .pattern = "INPut:DIN:PULLup?",           .callback = cmd_input_din_pullup_q, }, 
 
+    { .pattern = "SENSe:VOLTage[:DC]?",         .callback = cmd_sense_voltage_q     },
+    { .pattern = "MEASure:VOLTage[:DC]?",       .callback = cmd_sense_voltage_q     },
+
+
 #if (SCPI_CAN_ENABLED == 1)
     { .pattern = "CAN:BAUDrate",           .callback = cmd_can_baud           },
     { .pattern = "CAN:BAUDrate?",          .callback = cmd_can_baud_q         },

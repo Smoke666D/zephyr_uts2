@@ -1,8 +1,8 @@
 /**
  *  @file       dev_lin.c
  *  @brief      Универсальный драйвер интерфейса UART / LIN (адаптивный на 1..4 канала)
- *  @details    Поддерживает динамическую настройку скорости, четности, стоп-бит
- *              и битов данных через системную шину Zbus.
+ *  @details    Очереди TX/RX и каналы Zbus работают с типом uint16_t (HWORD_DATA)
+ *              для нативной поддержки режимов 7, 8 и 9 бит данных.
  */
 
 /***************************************************************************************************
@@ -93,7 +93,7 @@ typedef struct {
     uint32_t value[NUM_UART_CHANNELS];
 } lin_param_msg_t;
 
-typedef struct uart_channel_context 
+typedef struct uart_channel_context
 {
     const struct device        *dev;
     struct k_msgq              *tx_msgq;
@@ -106,7 +106,7 @@ typedef struct uart_channel_context
     uint32_t                    baudrate;
     uint32_t                    parity;    // 0: None, 1: Odd, 2: Even
     uint32_t                    stop_bits; // 1: 1 stop bit, 2: 2 stop bits
-    uint32_t                    data_bits; // 8, 9, 7
+    uint32_t                    data_bits; // 7, 8, 9
 } uart_channel_context_t;
 
 /***************************************************************************************************
@@ -124,34 +124,34 @@ static void _lin_stop_listener_cb(const struct zbus_channel *const _p_chan);
 static void _lin_bits_listener_cb(const struct zbus_channel *const _p_chan);
 
 /***************************************************************************************************
- *                                 УСЛОВНОЕ ВЫДЕЛЕНИЕ ОЧЕРЕДЕЙ И КАНАЛОВ
+ *                       УСЛОВНОЕ ВЫДЕЛЕНИЕ ОЧЕРЕДЕЙ И КАНАЛОВ (uint16_t)
  **************************************************************************************************/
 
 #ifdef LIN1_NODE
-K_MSGQ_DEFINE(lin1_deamon_tx_msgq, sizeof(uint8_t), LIN_MSGQ_LEN, LIN_MSGQ_ALIGN);
-K_MSGQ_DEFINE(lin1_deamon_rx_msgq, sizeof(uint8_t), LIN_MSGQ_LEN, LIN_MSGQ_ALIGN);
-ZBUS_CHAN_DEFINE(lin1_rx_chan, uint8_t, NULL, NULL, ZBUS_OBSERVERS_EMPTY, ZBUS_MSG_INIT(0));
+K_MSGQ_DEFINE(lin1_deamon_tx_msgq, sizeof(uint16_t), LIN_MSGQ_LEN, LIN_MSGQ_ALIGN);
+K_MSGQ_DEFINE(lin1_deamon_rx_msgq, sizeof(uint16_t), LIN_MSGQ_LEN, LIN_MSGQ_ALIGN);
+ZBUS_CHAN_DEFINE(lin1_rx_chan, uint16_t, NULL, NULL, ZBUS_OBSERVERS_EMPTY, ZBUS_MSG_INIT(0));
 #endif
 
 #ifdef LIN2_NODE
-K_MSGQ_DEFINE(lin2_deamon_tx_msgq, sizeof(uint8_t), LIN_MSGQ_LEN, LIN_MSGQ_ALIGN);
-K_MSGQ_DEFINE(lin2_deamon_rx_msgq, sizeof(uint8_t), LIN_MSGQ_LEN, LIN_MSGQ_ALIGN);
-ZBUS_CHAN_DEFINE(lin2_rx_chan, uint8_t, NULL, NULL, ZBUS_OBSERVERS_EMPTY, ZBUS_MSG_INIT(0));
+K_MSGQ_DEFINE(lin2_deamon_tx_msgq, sizeof(uint16_t), LIN_MSGQ_LEN, LIN_MSGQ_ALIGN);
+K_MSGQ_DEFINE(lin2_deamon_rx_msgq, sizeof(uint16_t), LIN_MSGQ_LEN, LIN_MSGQ_ALIGN);
+ZBUS_CHAN_DEFINE(lin2_rx_chan, uint16_t, NULL, NULL, ZBUS_OBSERVERS_EMPTY, ZBUS_MSG_INIT(0));
 #endif
 
 #ifdef LIN3_NODE
-K_MSGQ_DEFINE(lin3_deamon_tx_msgq, sizeof(uint8_t), LIN_MSGQ_LEN, LIN_MSGQ_ALIGN);
-K_MSGQ_DEFINE(lin3_deamon_rx_msgq, sizeof(uint8_t), LIN_MSGQ_LEN, LIN_MSGQ_ALIGN);
-ZBUS_CHAN_DEFINE(lin3_rx_chan, uint8_t, NULL, NULL, ZBUS_OBSERVERS_EMPTY, ZBUS_MSG_INIT(0));
+K_MSGQ_DEFINE(lin3_deamon_tx_msgq, sizeof(uint16_t), LIN_MSGQ_LEN, LIN_MSGQ_ALIGN);
+K_MSGQ_DEFINE(lin3_deamon_rx_msgq, sizeof(uint16_t), LIN_MSGQ_LEN, LIN_MSGQ_ALIGN);
+ZBUS_CHAN_DEFINE(lin3_rx_chan, uint16_t, NULL, NULL, ZBUS_OBSERVERS_EMPTY, ZBUS_MSG_INIT(0));
 #endif
 
 #ifdef LIN4_NODE
-K_MSGQ_DEFINE(lin4_deamon_tx_msgq, sizeof(uint8_t), LIN_MSGQ_LEN, LIN_MSGQ_ALIGN);
-K_MSGQ_DEFINE(lin4_deamon_rx_msgq, sizeof(uint8_t), LIN_MSGQ_LEN, LIN_MSGQ_ALIGN);
-ZBUS_CHAN_DEFINE(lin4_rx_chan, uint8_t, NULL, NULL, ZBUS_OBSERVERS_EMPTY, ZBUS_MSG_INIT(0));
+K_MSGQ_DEFINE(lin4_deamon_tx_msgq, sizeof(uint16_t), LIN_MSGQ_LEN, LIN_MSGQ_ALIGN);
+K_MSGQ_DEFINE(lin4_deamon_rx_msgq, sizeof(uint16_t), LIN_MSGQ_LEN, LIN_MSGQ_ALIGN);
+ZBUS_CHAN_DEFINE(lin4_rx_chan, uint16_t, NULL, NULL, ZBUS_OBSERVERS_EMPTY, ZBUS_MSG_INIT(0));
 #endif
 
-static uart_channel_context_t uart_contexts[NUM_UART_CHANNELS] = 
+static uart_channel_context_t uart_contexts[NUM_UART_CHANNELS] =
 {
 #ifdef LIN1_NODE
     [LIN_IDX_1] = {
@@ -164,9 +164,9 @@ static uart_channel_context_t uart_contexts[NUM_UART_CHANNELS] =
         .stop_ch_id   = LIN1_STOP,
         .bits_ch_id   = LIN1_DATA_BITS,
         .baudrate     = DT_PROP_OR(LIN1_NODE, current_speed, 19200),
-        .parity       = 0, // None
-        .stop_bits    = 1, // 1 stop bit
-        .data_bits    = 8, // 8 data bits
+        .parity       = 0,
+        .stop_bits    = 1,
+        .data_bits    = 8,
     },
 #endif
 #ifdef LIN2_NODE
@@ -219,11 +219,10 @@ static uart_channel_context_t uart_contexts[NUM_UART_CHANNELS] =
 #endif
 };
 
-static struct k_work       uart_rx_task                              LIN_MEM_SEC;
-static struct k_poll_event lin_tx_poll_events[NUM_UART_CHANNELS]     LIN_MEM_SEC;
-static struct k_work_poll  lin_tx_task                               LIN_MEM_SEC;
+static struct k_work       uart_rx_task                          LIN_MEM_SEC;
+static struct k_poll_event lin_tx_poll_events[NUM_UART_CHANNELS] LIN_MEM_SEC;
+static struct k_work_poll  lin_tx_task                           LIN_MEM_SEC;
 
-/* Zbus-слушатели для параметров конфигурации */
 ZBUS_LISTENER_DEFINE(lin_baud_listener,   _lin_baud_listener_cb);
 ZBUS_LISTENER_DEFINE(lin_parity_listener, _lin_parity_listener_cb);
 ZBUS_LISTENER_DEFINE(lin_stop_listener,   _lin_stop_listener_cb);
@@ -238,9 +237,6 @@ ZBUS_CHAN_DEFINE(lin_bits_chan,   lin_param_msg_t, NULL, NULL, lin_bits_listener
  *                                        PRIVATE FUNCTIONS
  **************************************************************************************************/
 
-/**
- *  @brief  Конвертация человеческих значений в системные enum Zephyr и применение конфигурации
- */
 static int _apply_uart_config(uart_channel_context_t *ctx)
 {
     enum uart_config_parity parity = UART_CFG_PARITY_NONE;
@@ -259,7 +255,18 @@ static int _apply_uart_config(uart_channel_context_t *ctx)
     enum uart_config_data_bits data_bits = UART_CFG_DATA_BITS_8;
     switch (ctx->data_bits) {
         case 7:  data_bits = UART_CFG_DATA_BITS_7; break;
-        case 9:  data_bits = UART_CFG_DATA_BITS_9; break;
+        case 9:
+            #if !defined(CONFIG_UART_WIDE_DATA)
+            LOG_ERR("%s: enable CONFIG_UART_WIDE_DATA=y for 9-bit mode!", ctx->dev->name);
+            return -ENOTSUP;
+            #else
+            if (parity != UART_CFG_PARITY_NONE) {
+                LOG_ERR("%s: 9 data bits require parity=NONE on STM32!", ctx->dev->name);
+                return -ENOTSUP;
+            }
+            data_bits = UART_CFG_DATA_BITS_9;
+            break;
+            #endif
         default: data_bits = UART_CFG_DATA_BITS_8; break;
     }
 
@@ -330,7 +337,7 @@ static void _lin_bits_listener_cb(const struct zbus_channel *const _p_chan)
 }
 
 static void _lin_tx_handler(struct k_work *_work)
-{    
+{
     ARG_UNUSED(_work);
 
     for (int i = 0; i < NUM_UART_CHANNELS; i++) {
@@ -349,24 +356,47 @@ static void _uart_isr_callback(const struct device *_dev, void *_user_data)
 
     uart_irq_update(_dev);
 
-    // TX: передаем следующий байт из очереди
+    // TX: передача 16-битного слова из очереди
     if (uart_irq_tx_ready(_dev)) {
-        uint8_t byte_to_send;
-        if (k_msgq_get(ctx->tx_msgq, &byte_to_send, K_NO_WAIT) == 0) {
-            uart_fifo_fill(_dev, &byte_to_send, 1);
+        uint16_t word = 0;
+
+        if (k_msgq_get(ctx->tx_msgq, &word, K_NO_WAIT) == 0) {
+            #if defined(CONFIG_UART_WIDE_DATA)
+            if (ctx->data_bits == 9U) {
+                word &= 0x01FFU;
+                uart_fifo_fill_u16(_dev, &word, 1);
+            } else
+            #endif
+            {
+                uint8_t byte_to_send = (uint8_t)(word & 0x00FFU);
+                uart_fifo_fill(_dev, &byte_to_send, 1);
+            }
         } else {
             uart_irq_tx_disable(_dev);
         }
     }
 
-    // RX: вычитываем аппаратный FIFO целиком
+    // RX: вычитываем аппаратный FIFO в очередь uint16_t
     if (uart_irq_rx_ready(_dev)) {
-        uint8_t received_byte;
         bool has_data = false;
 
-        while (uart_fifo_read(_dev, &received_byte, 1) > 0) {
-            k_msgq_put(ctx->rx_msgq, &received_byte, K_NO_WAIT);
-            has_data = true;
+        #if defined(CONFIG_UART_WIDE_DATA)
+        if (ctx->data_bits == 9U) {
+            uint16_t word = 0;
+            while (uart_fifo_read_u16(_dev, &word, 1) > 0) {
+                word &= 0x01FFU;
+                k_msgq_put(ctx->rx_msgq, &word, K_NO_WAIT);
+                has_data = true;
+            }
+        } else
+        #endif
+        {
+            uint8_t received_byte = 0;
+            while (uart_fifo_read(_dev, &received_byte, 1) > 0) {
+                uint16_t word = (uint16_t)received_byte;
+                k_msgq_put(ctx->rx_msgq, &word, K_NO_WAIT);
+                has_data = true;
+            }
         }
 
         if (has_data) {
@@ -378,7 +408,7 @@ static void _uart_isr_callback(const struct device *_dev, void *_user_data)
 static void _uart_rx_handler(struct k_work *_work)
 {
     ARG_UNUSED(_work);
-    uint8_t data;
+    uint16_t data;
 
     for (int i = 0; i < NUM_UART_CHANNELS; i++) {
         while (k_msgq_get(uart_contexts[i].rx_msgq, &data, K_NO_WAIT) == 0) {
@@ -390,7 +420,7 @@ static void _uart_rx_handler(struct k_work *_work)
 static int _uart_subsystem_init(void)
 {
     k_work_init(&uart_rx_task, _uart_rx_handler);
-    
+
     for (int i = 0; i < NUM_UART_CHANNELS; i++) {
         uart_channel_context_t *ctx = &uart_contexts[i];
 
@@ -409,14 +439,13 @@ static int _uart_subsystem_init(void)
                           K_POLL_MODE_NOTIFY_ONLY,
                           ctx->tx_msgq);
 
-        // Синхронизируем стартовые параметры в шину
         SERVER_CH_SET_NO_NOTIFY(ctx->baud_ch_id,   ctx->baudrate);
         SERVER_CH_SET_NO_NOTIFY(ctx->parity_ch_id, ctx->parity);
         SERVER_CH_SET_NO_NOTIFY(ctx->stop_ch_id,   ctx->stop_bits);
         SERVER_CH_SET_NO_NOTIFY(ctx->bits_ch_id,   ctx->data_bits);
     }
 
-    k_work_poll_init(&lin_tx_task, _lin_tx_handler);    
+    k_work_poll_init(&lin_tx_task, _lin_tx_handler);
     app_worker_poll_submit(&lin_tx_task, lin_tx_poll_events, ARRAY_SIZE(lin_tx_poll_events), LIN_K_WORK);
 
     return 0;
@@ -425,12 +454,12 @@ static int _uart_subsystem_init(void)
 SYS_INIT(_uart_subsystem_init, LIN_DEAMON_INIT_LEVEL, LIN_DEAMON_INIT_PRIOR);
 
 /***************************************************************************************************
- *                                 КАНАЛЫ СИСТЕМНОЙ ШИНЫ
+ *                    КАНАЛЫ СИСТЕМНОЙ ШИНЫ (TX/RX — HWORD_DATA = uint16_t)
  **************************************************************************************************/
 
 #ifdef LIN1_NODE
-SERVER_OUT_QUEUE_ONLY_CHANNEL_DEFINE(LIN1_TX, &lin1_deamon_tx_msgq, UINT_DATA);
-SERVER_CHANNEL_DEFINE(LIN1_RX,                &lin1_rx_chan,        0, UINT_DATA);
+SERVER_OUT_QUEUE_ONLY_CHANNEL_DEFINE(LIN1_TX, &lin1_deamon_tx_msgq, HWORD_DATA);
+SERVER_CHANNEL_DEFINE(LIN1_RX,                &lin1_rx_chan,        0, HWORD_DATA);
 SERVER_SETTING_CHANNEL_DEFINE(LIN1_BAUD,      &lin_baud_chan,       LIN_IDX_1, UINT_DATA);
 SERVER_SETTING_CHANNEL_DEFINE(LIN1_PARITY,    &lin_parity_chan,     LIN_IDX_1, UINT_DATA);
 SERVER_SETTING_CHANNEL_DEFINE(LIN1_STOP,      &lin_stop_chan,       LIN_IDX_1, UINT_DATA);
@@ -438,8 +467,8 @@ SERVER_SETTING_CHANNEL_DEFINE(LIN1_DATA_BITS, &lin_bits_chan,       LIN_IDX_1, U
 #endif
 
 #ifdef LIN2_NODE
-SERVER_OUT_QUEUE_ONLY_CHANNEL_DEFINE(LIN2_TX, &lin2_deamon_tx_msgq, UINT_DATA);
-SERVER_CHANNEL_DEFINE(LIN2_RX,                &lin2_rx_chan,        0, UINT_DATA);
+SERVER_OUT_QUEUE_ONLY_CHANNEL_DEFINE(LIN2_TX, &lin2_deamon_tx_msgq, HWORD_DATA);
+SERVER_CHANNEL_DEFINE(LIN2_RX,                &lin2_rx_chan,        0, HWORD_DATA);
 SERVER_SETTING_CHANNEL_DEFINE(LIN2_BAUD,      &lin_baud_chan,       LIN_IDX_2, UINT_DATA);
 SERVER_SETTING_CHANNEL_DEFINE(LIN2_PARITY,    &lin_parity_chan,     LIN_IDX_2, UINT_DATA);
 SERVER_SETTING_CHANNEL_DEFINE(LIN2_STOP,      &lin_stop_chan,       LIN_IDX_2, UINT_DATA);
@@ -447,8 +476,8 @@ SERVER_SETTING_CHANNEL_DEFINE(LIN2_DATA_BITS, &lin_bits_chan,       LIN_IDX_2, U
 #endif
 
 #ifdef LIN3_NODE
-SERVER_OUT_QUEUE_ONLY_CHANNEL_DEFINE(LIN3_TX, &lin3_deamon_tx_msgq, UINT_DATA);
-SERVER_CHANNEL_DEFINE(LIN3_RX,                &lin3_rx_chan,        0, UINT_DATA);
+SERVER_OUT_QUEUE_ONLY_CHANNEL_DEFINE(LIN3_TX, &lin3_deamon_tx_msgq, HWORD_DATA);
+SERVER_CHANNEL_DEFINE(LIN3_RX,                &lin3_rx_chan,        0, HWORD_DATA);
 SERVER_SETTING_CHANNEL_DEFINE(LIN3_BAUD,      &lin_baud_chan,       LIN_IDX_3, UINT_DATA);
 SERVER_SETTING_CHANNEL_DEFINE(LIN3_PARITY,    &lin_parity_chan,     LIN_IDX_3, UINT_DATA);
 SERVER_SETTING_CHANNEL_DEFINE(LIN3_STOP,      &lin_stop_chan,       LIN_IDX_3, UINT_DATA);
@@ -456,8 +485,8 @@ SERVER_SETTING_CHANNEL_DEFINE(LIN3_DATA_BITS, &lin_bits_chan,       LIN_IDX_3, U
 #endif
 
 #ifdef LIN4_NODE
-SERVER_OUT_QUEUE_ONLY_CHANNEL_DEFINE(LIN4_TX, &lin4_deamon_tx_msgq, UINT_DATA);
-SERVER_CHANNEL_DEFINE(LIN4_RX,                &lin4_rx_chan,        0, UINT_DATA);
+SERVER_OUT_QUEUE_ONLY_CHANNEL_DEFINE(LIN4_TX, &lin4_deamon_tx_msgq, HWORD_DATA);
+SERVER_CHANNEL_DEFINE(LIN4_RX,                &lin4_rx_chan,        0, HWORD_DATA);
 SERVER_SETTING_CHANNEL_DEFINE(LIN4_BAUD,      &lin_baud_chan,       LIN_IDX_4, UINT_DATA);
 SERVER_SETTING_CHANNEL_DEFINE(LIN4_PARITY,    &lin_parity_chan,     LIN_IDX_4, UINT_DATA);
 SERVER_SETTING_CHANNEL_DEFINE(LIN4_STOP,      &lin_stop_chan,       LIN_IDX_4, UINT_DATA);
